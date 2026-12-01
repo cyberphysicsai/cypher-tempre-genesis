@@ -1,0 +1,67 @@
+@font-face {
+  font-family: Orbitron;
+  src: url('/fonts/orbitron/Orbitron-Variable.ttf') format('truetype');
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  font: 1rem/1.6 system-ui, sans-serif;
+  color: #edf1f2;
+  background: #101416;
+  --muted: #b6c3c6;
+  --accent: #a7f6da;
+  --border: #394947;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); text-underline-offset: .18em; }
+a:focus-visible { outline: .15rem solid var(--accent); outline-offset: .25rem; }
+.frame { width: min(100% - 2rem, 66rem); margin-inline: auto; }
+.notice { margin-block: .65rem; color: var(--muted); }
+.masthead { border-block: 1px solid var(--border); }
+.masthead .frame, .links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem 1.5rem;
+}
+.masthead .frame { justify-content: space-between; padding-block: 1rem; }
+.mark, .release, h1 { font-family: Orbitron, system-ui, sans-serif; letter-spacing: .035em; }
+.mark { font-size: .9rem; color: inherit; text-decoration: none; }
+.hero { padding-block: clamp(2.25rem, 8vw, 5rem) 2.5rem; }
+.release { display: inline-block; color: var(--accent); font-size: .8rem; }
+h1 { font-size: clamp(2rem, 5vw, 3.7rem); line-height: 1.15; margin: .5rem 0 1.25rem; }
+h2 { margin: 0 0 .7rem; line-height: 1.3; }
+.lead { font-size: 1.125rem; max-width: 43rem; color: var(--muted); }
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  gap: .85rem;
+  margin-block: 1.75rem 1rem;
+}
+.downloads a {
+  padding: .85rem 1rem;
+  color: #102721;
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: .4rem;
+  text-decoration: none;
+  font-weight: 700;
+}
+.downloads a:hover { background: #d0fbea; }
+.downloads small { display: block; font-weight: 500; }
+.grid, .steps { display: grid; gap: 1.25rem; }
+.grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.panel {
+  padding: clamp(1rem, 3vw, 1.65rem);
+  border: 1px solid var(--border);
+  border-radius: .4rem;
+  background: #171d1e;
+}
+.panel p { margin: .55rem 0; }
+.steps { padding-left: 1.25rem; gap: .55rem; margin: 0; }
+.panel .details { margin-top: .9rem; color: var(--muted); }
+.footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-block: 1.4rem; }
+.footer p { margin: 0; color: var(--muted); }
