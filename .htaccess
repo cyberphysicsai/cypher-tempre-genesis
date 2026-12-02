@@ -5,6 +5,8 @@ DirectoryIndex index.html
   RewriteEngine On
   # The hosted site is static. Keep stale API files inaccessible during deployment.
   RewriteRule ^api(?:/|$) - [G,L,NC]
+  RewriteRule ^$ /chat/ [R=302,L]
+  RewriteRule ^chat(?:/|$) - [L,NC]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^ index.html [L]

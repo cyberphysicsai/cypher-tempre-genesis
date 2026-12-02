@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunkcypher_tempre_chainchat=self.rspackChunkcypher_tempre_chainchat||[]).push([[7632],{5699(e,t,h){h.r(t),h.d(t,{default:()=>r});var r={type:"sync",importFFI:()=>h.e(4979).then(h.bind(h,4446)).then(e=>e.QuickJSFFI),importModuleLoader:()=>h.e(391).then(h.bind(h,4170)).then(e=>e.default)}}}]);

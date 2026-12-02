@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunkcypher_tempre_chainchat=self.rspackChunkcypher_tempre_chainchat||[]).push([[2221],{4844(e,c,r){r.d(c,{createArchitectureServices:()=>h.S});var h=r(5827);r(9697)}}]);
