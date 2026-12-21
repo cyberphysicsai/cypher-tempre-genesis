@@ -29,7 +29,6 @@ Stdlib only. Companion to timechain.py / poq.py.
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -214,21 +213,31 @@ class Immune:
         return {"compromised": False, "reason": None, "first_bad": None,
                 "ring": ring["index"]}
 
-    def auto_guard(self, ring_index, input_text=None, lesson=None, difficulty=0):
+    def auto_guard(self, ring_index, input_text=None, lesson=None, difficulty=0,
+                   _verify_receipt=None, _ring=None):
         """The self-healing reflex: run the tripwire on the just-sealed ring and, if it
         is a genuine wound, AUTONOMOUSLY lock down and roll the chain back to the block
         BEFORE it — molting the wound into a scar and growing an antibody — so a
         compromise is quarantined the moment it happens, not on a later manual scan.
         Fail-open: any error returns action='error' and takes NO destructive action."""
         try:
-            rings = self.tc.load()
-            ring = next((r for r in rings if r["index"] == ring_index), None)
+            ring = _ring if (_ring is not None and _ring.get("index") == ring_index) else None
+            if ring is None:
+                tail = self.tc._tail_ring()
+                if tail is not None and tail.get("index") == ring_index:
+                    ring = tail
+                else:
+                    for r in self.tc.iter_rings():
+                        if r.get("index") == ring_index:
+                            ring = r
+                            break
             if ring is None:
                 return {"action": "none", "reason": "ring_not_found"}
             # Whole-chain integrity: a failed verify means tampering somewhere; that is
             # a lockdown-and-alert condition (we cannot know the true first_bad from one
             # ring), never a blind auto-rollback.
-            ok, _ = self.tc.verify()
+            ok, _ = (self.tc._verify_from_receipt(_verify_receipt)
+                     if _verify_receipt is not None else self.tc.verify())
             if not ok:
                 self.lockdown()
                 return {"action": "lockdown", "reason": "chain_verify_failed",
@@ -238,6 +247,7 @@ class Immune:
                 return {"action": "none", "reason": tw.get("reason"),
                         "input_tainted": tw.get("input_tainted", False)}
             self.lockdown()
+            rings = self.tc.load()
             # Heal the WHOLE contiguous wound, not just the last ring: if an earlier
             # ring was sealed compromised without the reflex running (reflex off, a
             # manual seal, a subagent path, or a prior fail-open), rolling back only
@@ -328,11 +338,13 @@ class Immune:
 # Module-level convenience (mirrors cambium.grow(root, …) call style)
 # --------------------------------------------------------------------------- #
 
-def guard_turn(root, ring_index, input_text=None, lesson=None, difficulty=0):
+def guard_turn(root, ring_index, input_text=None, lesson=None, difficulty=0,
+               _verify_receipt=None, _ring=None):
     """Post-seal self-healing reflex: tripwire the just-sealed ring; auto-lockdown +
     roll back to the block before it if it is a genuine wound. Fail-open."""
     return Immune(root).auto_guard(ring_index, input_text=input_text,
-                                   lesson=lesson, difficulty=difficulty)
+                                   lesson=lesson, difficulty=difficulty,
+                                   _verify_receipt=_verify_receipt, _ring=_ring)
 
 
 # --------------------------------------------------------------------------- #
@@ -406,6 +418,7 @@ def cmd_status(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root)

@@ -8,6 +8,7 @@ mutation preflight so a damaged store can never be mistaken for an empty one.
 
 from __future__ import annotations
 
+import copy
 import json
 import shlex
 from pathlib import Path
@@ -25,6 +26,13 @@ FRESH = {
     "grown_ops.json": {"registry": "grown_ops", "ops": {}},
     "emergent.json": {"registry": "emergent", "faculties": []},
 }
+
+# Byte-exact validated registry cache: resolved_path -> (raw_bytes, validated_data).
+# Checking raw == cached_raw guarantees zero stale-cache risk even under coarse
+# filesystem timestamps or same-size in-place corruption, while eliminating
+# repeated JSON parsing and schema walks on hot recall/label loops.
+_READ_CACHE: dict[str, tuple[bytes, dict]] = {}
+_READ_CACHE_MAX = 64
 
 
 def _inspect_command(path: Path) -> str:
@@ -114,13 +122,17 @@ def validate_registry_object(name: str, data, path=None):
     return data
 
 
-def read_registry(path: Path):
+def read_registry(path: Path, *, readonly: bool = False):
     """Read one existing registry as strict UTF-8, semantic JSON, and valid schema."""
     path = Path(path)
     try:
         raw = path.read_bytes()
     except OSError as exc:
         raise _integrity_error(path, f"I/O read failed ({exc})") from exc
+    cache_key = str(path.resolve())
+    cached = _READ_CACHE.get(cache_key)
+    if cached is not None and cached[0] == raw:
+        return cached[1] if readonly else copy.deepcopy(cached[1])
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -134,21 +146,26 @@ def read_registry(path: Path):
     except json.JSONDecodeError as exc:
         raise _integrity_error(
             path, f"malformed JSON at line {exc.lineno}, column {exc.colno}") from exc
-    return validate_registry_object(path.name, data, path)
+    validated = validate_registry_object(path.name, data, path)
+    if len(_READ_CACHE) >= _READ_CACHE_MAX:
+        _READ_CACHE.clear()
+    _READ_CACHE[cache_key] = (raw, validated)
+    return validated if readonly else copy.deepcopy(validated)
 
 
-def load_registry(root: Path, name: str, *, missing_ok: bool = False):
+def load_registry(root: Path, name: str, *, missing_ok: bool = False,
+                  readonly: bool = False):
     path = Path(root) / "registry" / name
     if path.is_symlink():
         raise _integrity_error(path, "canonical registry must not be a symlink")
     if not path.exists():
         if missing_ok and name in FRESH:
-            # Return a deep copy: callers mutate these stores in memory.
-            return json.loads(json.dumps(FRESH[name]))
+            # Return a fresh copy unless the caller explicitly promises read-only use.
+            return FRESH[name] if readonly else copy.deepcopy(FRESH[name])
         raise _integrity_error(path, "required canonical registry does not exist")
     if not path.is_file():
         raise _integrity_error(path, "canonical registry is not a regular file")
-    return read_registry(path)
+    return read_registry(path, readonly=readonly)
 
 
 def validate_registry_set(root: Path) -> dict:

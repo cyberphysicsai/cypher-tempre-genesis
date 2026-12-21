@@ -25,7 +25,6 @@ Stdlib only. Python 3.8+.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -182,6 +181,7 @@ def cmd_show(args):
 
 
 def build_parser():
+    import argparse
     p = argparse.ArgumentParser(description="Policy — covenant-set tolerances governing the learners.")
     sub = p.add_subparsers(dest="cmd", required=True)
     ps = sub.add_parser("show", help="effective policy (defaults + overrides + covenant guard)")

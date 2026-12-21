@@ -39,7 +39,6 @@ Stdlib only. Python 3.8+. Builds on timechain.py, telemetry.py, policy.py.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -323,6 +322,7 @@ def cmd_calibrate(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root)

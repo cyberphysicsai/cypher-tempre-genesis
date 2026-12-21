@@ -33,14 +33,14 @@ MODULES = ["timechain", "poq", "recall", "cambium", "immune", "continuum",
            "consensus", "embed", "almanac", "operators", "audit", "router",
            "conjecture", "autobiography", "watchdog", "calibrators",
            "recall_core", "recall_query", "recall_evidence", "recall_cli",
-           "encoding_recovery", "registry_store"]
+           "encoding_recovery", "registry_store", "_accel", "ct_mcp"]
 
 CLI = ["timechain", "poq", "recall", "cambium", "immune", "continuum",
        "chronosynaptic", "telemetry", "dormancy", "replay", "dream",
        "learner", "lens", "extractor", "hippocampus", "epochs", "doctor",
        "guard", "task", "bench", "almanac", "audit", "router",
        "conjecture", "autobiography", "watchdog", "calibrators",
-       "encoding_recovery"]
+       "encoding_recovery", "ct_mcp"]
 
 PASS, FAIL = [], []
 

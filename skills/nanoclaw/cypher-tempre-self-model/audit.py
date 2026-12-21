@@ -32,7 +32,6 @@ Stdlib only. Python 3.8+. Companion to continuum.py / timechain.py.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
@@ -556,8 +555,7 @@ def cmd_open(args):
     print(f"NEXT: {a['next_action']}")
 
 
-def cmd_next(args):
-    blocks, a = Audit(args.root).next_batch(batch_size=args.batch_size)
+def _print_next_batch(blocks, a, root):
     if not blocks:
         print(f"no unreviewed in-scope blocks — coverage {a['review_cursor']}/{a['total_blocks']}. "
               "Run `audit.py report --final`.")
@@ -573,14 +571,20 @@ def cmd_next(args):
     cap = Audit.MAX_FINDING_BATCH
     fids = " ".join(str(b["index"]) for b in blocks[:cap])
     print(f"\n# record after reading (cite a symbol/line that ACTUALLY appears in the block):")
-    print(f"#   audit.py record --root {args.root} --block {fids} --finding \"<file:Lstart-Lend — symbol/what & why>\"")
-    print(f"#   (only if genuinely nothing of note: audit.py record --root {args.root} --block <id> --clean)")
+    print(f"#   audit.py record --root {root} --block {fids} --finding \"<file:Lstart-Lend — symbol/what & why>\"")
+    print(f"#   (or 1-call record+next: audit.py step --root {root} --block {fids} --finding \"<file:Lstart-Lend — symbol/what & why>\")")
+    print(f"#   (only if genuinely nothing of note: audit.py record --root {root} --block <id> --clean)")
     print(f"#   Limits: --clean = 1 block/call; --finding = {cap} blocks/call. A finding that cites nothing")
     print(f"#   found in the block, or is too short ('looks fine'/'mirrors async'), counts SHALLOW.")
     print(f"# Run your 8 chronosynaptic security-perspective forks against THIS batch (not once at the")
     print(f"#   start): chronosynaptic.py ... — surface each fork's findings, then record them above.")
-    print(f"# Spot-check yourself: audit.py challenge --root {args.root}  (quote a real line from a block")
+    print(f"# Spot-check yourself: audit.py challenge --root {root}  (quote a real line from a block")
     print(f"#   you claimed to review; a wrong quote flags a fabricated review and blocks the final report).")
+
+
+def cmd_next(args):
+    blocks, a = Audit(args.root).next_batch(batch_size=args.batch_size)
+    _print_next_batch(blocks, a, args.root)
 
 
 def cmd_record(args):
@@ -596,6 +600,27 @@ def cmd_record(args):
     if auditor._last_anchor_warning:
         print(f"NOTE: {auditor._last_anchor_warning}")
     print(f"NEXT: {a['next_action']}")
+
+
+def cmd_step(args):
+    """Compound lossless audit verb: record the current batch and immediately
+    fetch the next unreviewed batch in ONE invocation (halves audit round-trips)."""
+    auditor = Audit(args.root)
+    try:
+        a, ring, newly = auditor.record(args.block, finding=args.finding, clean=args.clean,
+                                        status=args.status)
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
+    print(f"recorded review of {newly} new block(s) (Ring {ring['index']}). "
+          f"coverage {a['review_cursor']}/{a['total_blocks']}.")
+    if auditor._last_anchor_warning:
+        print(f"NOTE: {auditor._last_anchor_warning}")
+    print(f"NEXT: {a['next_action']}")
+    if a.get("complete"):
+        return
+    blocks, a2 = auditor.next_batch(batch_size=args.batch_size)
+    _print_next_batch(blocks, a2, args.root)
 
 
 def cmd_progress(args):
@@ -658,6 +683,7 @@ def cmd_report(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root,
@@ -690,6 +716,18 @@ def build_parser():
                           "You must have actually read the block's content first.")
     pr.add_argument("--status", default="reviewed")
     pr.set_defaults(func=cmd_record)
+
+    pst = sub.add_parser("step", parents=[common],
+                         help="compound record + next in one call (halves audit round-trips)")
+    pst.add_argument("--block", nargs="+", type=int, required=True, help="ring index(es) just reviewed")
+    pstx = pst.add_mutually_exclusive_group(required=True)
+    pstx.add_argument("--finding", default=None, help="a real finding (omit + use --clean if nothing)")
+    pstx.add_argument("--clean", action="store_true",
+                      help="reviewed, nothing of note (limited to 1 block per call)")
+    pst.add_argument("--status", default="reviewed")
+    pst.add_argument("--batch-size", type=int, default=5,
+                     help="how many next unreviewed blocks to surface (default 5)")
+    pst.set_defaults(func=cmd_step)
 
     pp = sub.add_parser("progress", parents=[common], help="O(1) coverage from the head block")
     pp.set_defaults(func=cmd_progress)
