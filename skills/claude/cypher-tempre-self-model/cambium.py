@@ -30,7 +30,6 @@ Stdlib only. Python 3.8+.  Companion to timechain.py and poq.py.
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import os
@@ -285,6 +284,9 @@ def is_junk_token(w: str) -> bool:
     return False
 
 
+_FACULTY_EMB_CACHE = {}
+
+
 def semantic_dissonance(gap: dict, corpus, input_text: str):
     """v3.14 (opt-in: CT_SEMANTIC_GAP=1): re-score the gap with embedding
     cosine between the input and each faculty's function text, replacing pure
@@ -292,17 +294,30 @@ def semantic_dissonance(gap: dict, corpus, input_text: str):
     ceiling: morphology, not true synonymy; select a provider via CT_EMBED
     for real semantics). Returns an adjusted dissonance in 0-255."""
     try:
+        import math as _math
         import os as _os
         import embed as embmod
         emb = embmod.get_embedder(_os.environ.get("CT_EMBED", "hashing"))
+        fp = embmod.fingerprint_of(emb)
+        dot = embmod._dot
         iv = emb.embed(input_text)
+        da = _math.sqrt(dot(iv, iv)) or 1.0
         best = 0.0
+        cache = _FACULTY_EMB_CACHE
         for f in corpus:
-            fv = emb.embed(f.get("function", "") + " " + f.get("name", ""))
-            num = sum(a * b for a, b in zip(iv, fv))
-            da = sum(a * a for a in iv) ** 0.5 or 1.0
-            db = sum(b * b for b in fv) ** 0.5 or 1.0
-            best = max(best, num / (da * db))
+            ftext = f.get("function", "") + " " + f.get("name", "")
+            ckey = (fp, ftext)
+            cached = cache.get(ckey)
+            if cached is None:
+                fv = emb.embed(ftext)
+                db = _math.sqrt(dot(fv, fv)) or 1.0
+                if len(cache) > 4096:
+                    cache.clear()
+                cache[ckey] = cached = (fv, db)
+            fv, db = cached
+            val = dot(iv, fv) / (da * db)
+            if val > best:
+                best = val
         # high similarity to SOME faculty -> low dissonance
         sem = int(round((1.0 - best) * 255))
         # blend: semantic signal dominates, lexical keeps a vote
@@ -1045,6 +1060,7 @@ def cmd_auto_sprout(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root)

@@ -10,7 +10,6 @@ module, so `python3 recall.py turn ...` keeps working verbatim.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -305,7 +304,7 @@ def _loop_seal(root, reg, ring_type, summary, context="", external_scores=None,
     return verdict, ring, labels, True
 
 
-def cmd_turn(args):
+def cmd_turn(args, rec=None):
     """The per-turn loop in ONE call — verify -> screen -> recall -> seal.
 
     Lowers the friction that makes weak models drop the skill: instead of five
@@ -382,28 +381,29 @@ def cmd_turn(args):
                 print("immune: CT_IMMUNE_FAILCLOSED set — refusing unscreened input this turn.")
                 _emit_loop_ran(root, "BLOCKED", resealed=False)
                 return
-    rec = Recall(root, reg)
+    rec = rec or Recall(root, reg)
     # 3b. on-chain economy (when the CPHY organ is present): observe canonical-
     # token burns each turn — etches, echelon deepenings and faculty unlocks
     # land at turn granularity. Rate-limited and fail-soft inside turn_sync;
     # the loop never blocks on the network and never crashes on its absence.
     try:
-        import cphy as _cphy
-        _ts = _cphy.turn_sync(root)
-        if _ts and (_ts.get("new_etches") or _ts.get("new_unlocks")):
-            print(f"cphy: observed {len(_ts.get('new_etches') or [])} etch(es), "
-                  f"{len(_ts.get('new_unlocks') or [])} unlock(s) this turn")
-        if _ts and _ts.get("rotated"):
-            print(f"cphy: {len(_ts['rotated'])} deposit slot(s) rotated after a burn "
-                  f"— spent addresses are now dead; new slots are salt-private")
-        if _ts and _ts.get("pending_approval"):
-            for p in _ts["pending_approval"]:
-                what = (f"ring {p['ring']} -> echelon {p['echelon']}" if p["type"] == "etch"
-                        else f"unlock {p['name']}")
-                print(f"cphy: BURN DETECTED awaiting consent [{p['id']}]: {what} "
-                      f"({p['tokens']} CPHY) — cphy.py approve {p['id']} | reject {p['id']}")
-        elif _ts and _ts.get("awaiting"):
-            print(f"cphy: {_ts['awaiting']} burn(s) awaiting consent — cphy.py pending")
+        if (Path(root) / "registry" / "cphy" / "onchain.json").is_file():
+            import cphy as _cphy
+            _ts = _cphy.turn_sync(root)
+            if _ts and (_ts.get("new_etches") or _ts.get("new_unlocks")):
+                print(f"cphy: observed {len(_ts.get('new_etches') or [])} etch(es), "
+                      f"{len(_ts.get('new_unlocks') or [])} unlock(s) this turn")
+            if _ts and _ts.get("rotated"):
+                print(f"cphy: {len(_ts['rotated'])} deposit slot(s) rotated after a burn "
+                      f"— spent addresses are now dead; new slots are salt-private")
+            if _ts and _ts.get("pending_approval"):
+                for p in _ts["pending_approval"]:
+                    what = (f"ring {p['ring']} -> echelon {p['echelon']}" if p["type"] == "etch"
+                            else f"unlock {p['name']}")
+                    print(f"cphy: BURN DETECTED awaiting consent [{p['id']}]: {what} "
+                          f"({p['tokens']} CPHY) — cphy.py approve {p['id']} | reject {p['id']}")
+            elif _ts and _ts.get("awaiting"):
+                print(f"cphy: {_ts['awaiting']} burn(s) awaiting consent — cphy.py pending")
     except Exception:
         pass
     # 4. recall relevant rings for the request + thought.
@@ -553,81 +553,192 @@ def cmd_turn(args):
         pass
 
 
-def _auto_maintenance(root):
+_MAINT_LOCK_STALE_S = 600.0
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except Exception:
+        return True
+
+
+def _acquire_maint_lock(lock_path: Path):
+    """Best-effort non-blocking cross-process lockfile with stale-lock recovery.
+    Returns True if lock acquired, False if another live process holds it."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                payload = json.dumps({"pid": os.getpid(), "ts": time.time()}).encode("utf-8")
+                os.write(fd, payload)
+            finally:
+                os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                st_info = lock_path.stat()
+                age = time.time() - st_info.st_mtime
+                stale = age > _MAINT_LOCK_STALE_S
+                if not stale:
+                    try:
+                        rec = json.loads(lock_path.read_text(encoding="utf-8"))
+                        pid = int(rec.get("pid", 0))
+                        if pid and not _pid_alive(pid):
+                            stale = True
+                    except Exception:
+                        if age > 5.0:
+                            stale = True
+                if stale:
+                    lock_path.unlink()
+                    continue
+            except FileNotFoundError:
+                continue
+            except Exception:
+                return False
+            return False
+        except Exception:
+            return False
+    return False
+
+
+def _release_maint_lock(lock_path: Path):
+    try:
+        lock_path.unlink()
+    except OSError:
+        pass
+
+
+def _maint_due_items(root: Path):
+    """Cheap threshold check returning (due_list, head, state_dict, state_path)."""
+    state_p = root / "chain" / "automaint.json"
+    st = {}
+    if state_p.exists():
+        try:
+            st = json.loads(state_p.read_text(encoding="utf-8"))
+        except Exception:
+            st = {}
+    head = 0
+    try:
+        _tail = Timechain(root)._tail_ring()
+        if _tail is not None:
+            head = int(_tail.get("index", 0))
+    except Exception:
+        head = 0
+    due = []
+    try:
+        meta_p = root / "chain" / "hippocampus" / "meta.json"
+        ih = -1
+        if meta_p.exists():
+            m = json.loads(meta_p.read_text(encoding="utf-8"))
+            ih = m.get("head_index", -1)
+        if head - ih > 50:
+            due.append("hippocampus")
+    except Exception:
+        pass
+    try:
+        if head >= 100 and head - int(st.get("last_dream_head", -10**9)) > 100:
+            due.append("dream")
+    except Exception:
+        pass
+    return due, head, st, state_p
+
+
+def _auto_maintenance(root, allow_defer=True):
     """v3.12 sleep reflex (self-audit finding #1: the whole learning membrane
     was dormant — zero dreams, stale index, 8.7MB undigested — because every
     training step was a manual CLI call). Cheap threshold checks each turn;
-    heavy work fires rarely and is bounded. CT_AUTOMAINT=0 disables."""
-    import os as _os
-    if _os.environ.get("CT_AUTOMAINT", "1").lower() in ("0", "false", "no", "off"):
-        return
+    heavy work fires rarely and is bounded.
+
+    CT_AUTOMAINT=0 disables.
+    CT_AUTOMAINT_DEFER=1 queues due work in chain/.maint_due instead of blocking
+    an interactive turn; drain via `enforce.py session-end` or
+    `recall_cli.drain_deferred_maintenance(root)`.
+    Concurrent runs are serialized/skipped via stale-safe chain/.maint.lock."""
+    if os.environ.get("CT_AUTOMAINT", "1").lower() in ("0", "false", "no", "off"):
+        return []
     try:
         root = Path(root)
-        state_p = root / "chain" / "automaint.json"
-        st = {}
-        if state_p.exists():
-            try:
-                st = json.loads(state_p.read_text(encoding="utf-8"))
-            except Exception:
-                st = {}
-        head = 0
-        try:
-            _tail = Timechain(root)._tail_ring()
-            if _tail is not None:
-                head = int(_tail.get("index", 0))
-        except Exception:
-            head = 0
+        due, head, st, state_p = _maint_due_items(root)
+        if not due:
+            return []
+        if allow_defer and os.environ.get("CT_AUTOMAINT_DEFER", "0").lower() in ("1", "true", "yes", "on"):
+            due_p = root / "chain" / ".maint_due"
+            due_p.parent.mkdir(parents=True, exist_ok=True)
+            due_p.write_text(json.dumps({"due": due, "head": head, "ts": time.time()}),
+                             encoding="utf-8")
+            return []
+
+        lock_p = root / "chain" / ".maint.lock"
+        if not _acquire_maint_lock(lock_p):
+            return []
         did = []
-        # 1. hippocampus: rebuild when > 50 rings behind
         try:
-            meta_p = root / "chain" / "hippocampus" / "meta.json"
-            ih = -1
-            if meta_p.exists():
-                m = json.loads(meta_p.read_text(encoding="utf-8"))
-                ih = m.get("head_index", -1)
-            if head - ih > 50:
-                # In-process rebuild (no interpreter spawn); output is discarded
-                # exactly as before and the enclosing try keeps it best-effort.
-                import io as _io
-                import contextlib as _ctx
-                import hippocampus as _hip
-                with _ctx.redirect_stdout(_io.StringIO()):
-                    _hip.Hippocampus(root).build()
-                did.append("hippocampus")
-        except Exception:
-            pass
-        # 2. dream: run when >100 rings since last auto-dream (includes digest,
-        #    growth consolidation, operator training when data suffices)
-        try:
-            # (head >= 100 guard: a young chain has nothing to consolidate —
-            # and the unbounded default made dream fire on EVERY fresh chain,
-            # which broke head-advance assertions in harness tests)
-            if head >= 100 and head - int(st.get("last_dream_head", -10**9)) > 100:
-                # In-process dream cycle (no interpreter spawn); same best-effort
-                # envelope, output discarded as before.
-                import io as _io
-                import contextlib as _ctx
-                import dream as _dreammod
-                with _ctx.redirect_stdout(_io.StringIO()):
-                    _dreammod.Dream(root).run()
-                st["last_dream_head"] = head
-                did.append("dream")
-                # dream growth mutates registries — anchor them
+            # 1. hippocampus: rebuild when > 50 rings behind
+            if "hippocampus" in due:
                 try:
-                    import epochs as _epochs
-                    _epochs.seal_epoch(root, reason="auto-dream growth")
+                    import io as _io
+                    import contextlib as _ctx
+                    import hippocampus as _hip
+                    with _ctx.redirect_stdout(_io.StringIO()):
+                        _hip.Hippocampus(root).build()
+                    did.append("hippocampus")
                 except Exception:
                     pass
-        except Exception:
-            pass
-        if did:
-            state_p.write_text(json.dumps(st), encoding="utf-8")
-            try:
-                telem.record(str(root), "auto_maintenance", {"ran": did, "head": head})
-            except Exception:
-                pass
+            # 2. dream: run when >100 rings since last auto-dream (includes digest,
+            #    growth consolidation, operator training when data suffices)
+            if "dream" in due:
+                try:
+                    import io as _io
+                    import contextlib as _ctx
+                    import dream as _dreammod
+                    with _ctx.redirect_stdout(_io.StringIO()):
+                        _dreammod.Dream(root).run()
+                    st["last_dream_head"] = head
+                    did.append("dream")
+                    # dream growth mutates registries — anchor them
+                    try:
+                        import epochs as _epochs
+                        _epochs.seal_epoch(root, reason="auto-dream growth")
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+            if did:
+                state_p.write_text(json.dumps(st), encoding="utf-8")
+                try:
+                    telem.record(str(root), "auto_maintenance", {"ran": did, "head": head})
+                except Exception:
+                    pass
+            due_p = root / "chain" / ".maint_due"
+            if due_p.exists():
+                try:
+                    due_p.unlink()
+                except OSError:
+                    pass
+        finally:
+            _release_maint_lock(lock_p)
+        return did
     except Exception:
-        pass
+        return []
+
+
+def drain_deferred_maintenance(root):
+    """Run any maintenance deferred by CT_AUTOMAINT_DEFER=1 off the interactive
+    turn path (called by enforce.py session-end or explicit tooling)."""
+    root = Path(root)
+    due_p = root / "chain" / ".maint_due"
+    if not due_p.exists():
+        return []
+    return _auto_maintenance(root, allow_defer=False)
 
 
 def _emit_gate_struggle(root, verdict, resealed=False):
@@ -740,7 +851,24 @@ def cmd_answer(args):
     if not r["cited"]:
         print("  doctrine: no span, no assertion — revise, hedge, or drop the "
               "unsupported clause(s), or declare the rings that actually support them")
-    if args.seal and r["cited"]:
+    if getattr(args, "seal_turn", False) and r["cited"]:
+        from types import SimpleNamespace
+        turn_ns = SimpleNamespace(
+            root=args.root,
+            registry_root=args.registry_root,
+            summary=args.answer,
+            input=getattr(args, "input", None) or args.question,
+            context=args.context or args.question,
+            type=getattr(args, "type", "answer") or "answer",
+            recall=getattr(args, "recall", 5),
+            used_rings=args.used_rings,
+            at_risk=getattr(args, "at_risk", None),
+            frame=getattr(args, "frame", None),
+            coherence=None, relevance=None, novelty=None,
+            consistency=None, depth=None, covenant=None,
+        )
+        cmd_turn(turn_ns)
+    elif args.seal and r["cited"]:
         verdict, ring, _ = rec.seal("answer", args.answer, context=args.question,
                                     used_rings=args.used_rings)
         print(f"PoQ decision: {verdict['decision']}"
@@ -1002,6 +1130,7 @@ def cmd_brief(args):
 
 
 def build_parser():
+    import argparse
     skill_dir = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=skill_dir, help="chain to search/seal into")
@@ -1213,6 +1342,14 @@ def build_parser():
     pan.add_argument("--provider", default="hashing")
     pan.add_argument("--seal", action="store_true",
                      help="seal an `answer` ring when fully cited (used-rings declared)")
+    pan.add_argument("--seal-turn", action="store_true",
+                     help="compound cited-answer verify + full per-turn loop seal in one call when cited")
+    pan.add_argument("--input", default=None, help="user request for --seal-turn immune screening")
+    pan.add_argument("--type", default="answer", help="ring type for --seal-turn (default: answer)")
+    pan.add_argument("--recall", type=int, default=5, help="recalled rings count for --seal-turn")
+    pan.add_argument("--at-risk", nargs="*", default=None, help="at-risk claims register for --seal-turn")
+    pan.add_argument("--frame", choices=["assertion", "mention", "input"], default=None,
+                     help="content provenance frame for --seal-turn")
     pan.set_defaults(func=cmd_answer)
 
     pi = sub.add_parser("index", parents=[common], help="model-facing map: summary+labels per block (the model judges relevance from this)")

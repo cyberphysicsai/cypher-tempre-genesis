@@ -37,7 +37,11 @@ fi
 # ever ship. (Pre-3.9 zipped the working dir with an exclusion list that omitted the
 # learner-state paths .gitignore says must never ship.) An assert below double-checks.
 MUSTNOT='registry/(policy|scorer|labeler|grown|grown_ops|emergent)\.json|registry/lens/|/chain/|/tasks/|\.pyc$|__pycache__|\.active_audit|\.DS_Store'
-RUNTIME_SOURCE_ALLOWLIST=(cypher-tempre-self-model/registry_store.py)
+RUNTIME_SOURCE_ALLOWLIST=(
+  cypher-tempre-self-model/registry_store.py
+  cypher-tempre-self-model/_accel.py
+  cypher-tempre-self-model/ct_mcp.py
+)
 if [[ "$MODE" == "--all" ]]; then
   for r in claude codex hermes nanoclaw openclaw; do
     zipf="$DEST/cypher-tempre-$r-skill-v$VERSION.zip"

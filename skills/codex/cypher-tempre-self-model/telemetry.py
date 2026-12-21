@@ -48,7 +48,6 @@ Stdlib only. Python 3.8+. Companion to timechain.py and recall.py.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
@@ -556,6 +555,7 @@ def cmd_emit(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root)

@@ -36,7 +36,6 @@ Stdlib only. Python 3.8+.  Builds on timechain.py, cambium.py, poq.py.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import os
 import random
@@ -51,7 +50,6 @@ from poq import tokens, jaccard, clamp, gate_and_seal, POQ_WINDOW
 import embed as embmod
 import telemetry as telem
 import policy as policymod
-import learner as learnermod
 
 ENTITY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 PATH_HINT_RE = re.compile(r"(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+|[A-Za-z0-9_.-]+\.[A-Za-z0-9]+")
@@ -684,12 +682,21 @@ class Recall:
         self.corpus = load_corpus(registry_root or Path(__file__).resolve().parent)
         self.telemetry = telem.Telemetry(chain_root)
         self.policy = policymod.load_policy(registry_root)
-        self.trained_scorer = learnermod.load_scorer(registry_root)
+        _reg_path = Path(self._registry_root)
+        self._learner = None
+        self.trained_scorer = None
+        if (_reg_path / "registry" / "scorer.json").is_file():
+            import learner as learnermod
+            self._learner = learnermod
+            self.trained_scorer = learnermod.load_scorer(registry_root)
         self.scorer_version = (self.trained_scorer["scorer_version"]
                                if self.trained_scorer else SCORER_VERSION)
-        import extractor as extractormod
-        self._extractor = extractormod
-        self.labeler = extractormod.load_labeler(registry_root)
+        self._extractor = None
+        self.labeler = None
+        if (_reg_path / "registry" / "labeler.json").is_file():
+            import extractor as extractormod
+            self._extractor = extractormod
+            self.labeler = extractormod.load_labeler(registry_root)
         self.embedder = embedder
         if isinstance(self.embedder, str):
             self.embedder = embmod.get_embedder(self.embedder)
@@ -1044,8 +1051,12 @@ class Recall:
                 "quantity": 1.0 if (quantity_seeking and lab.get("quantities")) else 0.0,
             }
             if use_trained:
-                score = learnermod.apply_scorer(self.trained_scorer, parts,
-                                                lab.get("salience", 0))
+                _lm = self._learner
+                if _lm is None:
+                    import learner as _lm
+                    self._learner = _lm
+                score = _lm.apply_scorer(self.trained_scorer, parts,
+                                         lab.get("salience", 0))
             else:
                 score = (
                     semantic_weight * item["semantic"]

@@ -30,7 +30,6 @@ telemetry.py.
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -254,6 +253,7 @@ def cmd_stats(args):
 
 
 def main():
+    import argparse
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=SKILL_DIR)
     ap = argparse.ArgumentParser(description="Recall-first turn router", parents=[common])

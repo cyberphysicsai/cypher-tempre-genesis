@@ -39,7 +39,6 @@ Stdlib only. Python 3.8+.  Companion to timechain.py.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -735,6 +734,7 @@ def cmd_thresholds(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root)

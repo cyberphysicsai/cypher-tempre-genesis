@@ -28,7 +28,6 @@ default was the only embedder shipped, so that is the only sound assumption.
 
 from __future__ import annotations
 
-import argparse
 from functools import lru_cache
 import hashlib
 import math
@@ -39,11 +38,19 @@ import sys
 _WORD = re.compile(r"[a-z0-9_]+")
 _SUMPROD = getattr(math, "sumprod", None)
 
+try:
+    import _accel as _accel_mod
+except ImportError:
+    _accel_mod = None
 
-def _dot(a, b):
+
+def _stdlib_dot(a, b):
     if _SUMPROD is not None:
         return _SUMPROD(a, b)
     return sum(map(operator.mul, a, b))
+
+
+_dot = _accel_mod.dot if _accel_mod is not None else _stdlib_dot
 
 
 def _features(text, ngrams=(3, 4)):
@@ -59,8 +66,12 @@ def _features(text, ngrams=(3, 4)):
 
 
 @lru_cache(maxsize=65536)
-def _h(feat):
+def _stdlib_h(feat):
     return int.from_bytes(hashlib.blake2b(feat.encode(), digest_size=8).digest(), "big")
+
+
+_h = _accel_mod.blake2b_u64 if _accel_mod is not None else _stdlib_h
+_NATIVE_HASH_EMBED = _accel_mod.hash_embed if _accel_mod is not None else None
 
 
 class HashingEmbedder:
@@ -76,6 +87,8 @@ class HashingEmbedder:
         return f"{self.name}:{self.dim}:{self.ALGO_VERSION}"
 
     def embed(self, text):
+        if _NATIVE_HASH_EMBED is not None:
+            return _NATIVE_HASH_EMBED(text or "", self.dim)
         dim = self.dim
         v = [0.0] * dim
         for f in _features(text):
@@ -228,6 +241,7 @@ def cmd_vec(args):
 
 
 def build_parser():
+    import argparse
     p = argparse.ArgumentParser(description="Embedding backends for semantic recall.")
     sub = p.add_subparsers(dest="cmd", required=True)
     ps = sub.add_parser("sim", help="cosine similarity between two strings")

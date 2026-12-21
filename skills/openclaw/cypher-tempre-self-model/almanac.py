@@ -24,7 +24,6 @@ Stdlib only.
 """
 from __future__ import annotations
 
-import argparse
 import calendar
 import re
 from datetime import date, timedelta
@@ -177,6 +176,7 @@ def days_between(a, b):
 
 
 def main(argv=None):
+    import argparse
     p = argparse.ArgumentParser(description="Almanac — resolve relative time expressions.")
     sub = p.add_subparsers(dest="cmd", required=True)
     pr = sub.add_parser("resolve", help="resolve expression(s) in text against an anchor date")

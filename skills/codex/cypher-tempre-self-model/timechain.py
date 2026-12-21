@@ -29,14 +29,10 @@ Stdlib only. Python 3.8+.
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import hashlib
-import hmac
 import json
-import mimetypes
 import os
-import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -73,6 +69,7 @@ class RegistryIntegrityError(RuntimeError):
 
 
 def _encoding_error(path: Path, line_no, exc: UnicodeDecodeError) -> StorageEncodingError:
+    import shlex
     location = (f"physical line {line_no}, byte-in-line {exc.start}"
                 if line_no is not None else f"chain-tail byte {exc.start}")
     return StorageEncodingError(
@@ -102,7 +99,15 @@ def _utf8_physical_lines(path: Path):
 # Hashing primitives
 # --------------------------------------------------------------------------- #
 
+try:
+    from _accel import sha256_hex as _accel_sha256_hex
+except ImportError:
+    _accel_sha256_hex = None
+
+
 def sha256_hex(data: bytes) -> str:
+    if _accel_sha256_hex is not None:
+        return _accel_sha256_hex(data)
     return hashlib.sha256(data).hexdigest()
 
 
@@ -167,7 +172,11 @@ class Blockspace:
         if not blob.exists():
             blob.write_bytes(data)
         meta = self.index.get(h, {})
-        guessed = mimetypes.guess_type(filename)[0] if filename else None
+        if filename:
+            import mimetypes
+            guessed = mimetypes.guess_type(filename)[0]
+        else:
+            guessed = None
         meta.update({
             "hash": h,
             "size": len(data),
@@ -343,6 +352,7 @@ class Timechain:
         cfg_path = self.dir / "consensus" / "config.json"
         if not cfg_path.exists():
             return
+        import hmac
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         msg = f"{ring['index']}:{ring['ring_hash']}"
         with (self.dir / "consensus" / "attestations.jsonl").open(
@@ -963,6 +973,7 @@ def cmd_stat(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=default_root,

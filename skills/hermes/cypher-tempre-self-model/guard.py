@@ -31,7 +31,6 @@ Stdlib only. Python 3.8+. Companion to poq.py; consumed by recall.py seals.
 
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -211,6 +210,7 @@ def cmd_audit(args):
 
 
 def build_parser():
+    import argparse
     default_root = Path(__file__).resolve().parent
     p = argparse.ArgumentParser(description="Guard — span-level grounding (the HallucinationGuard).")
     sub = p.add_subparsers(dest="cmd", required=True)
