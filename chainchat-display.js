@@ -27,7 +27,7 @@ export function gateRequirementsNote(gate) {
   const actionNote = actionThreshold === null ? '' : ` Tool and action reviews retain a ${actionThreshold}/255 minimum.`;
   const upgrade = threshold > 150 || actionThreshold !== null && actionThreshold > 150
     ? ' Install ChainChat 1.1.0 to apply the 150/255 response, tool and action minimum; refreshing this page alone does not update the local runtime.' : '';
-  return `Every response must meet the server-enforced fruitage minimum (${threshold}/255), alongside native PoI acceptance.${actionNote} Pausing real-time memory keeps this gate required and stops new chain recording.${upgrade}`;
+  return `Every response must meet the server-enforced genesis covenant (love) minimum (${threshold}/255), alongside native PoI acceptance.${actionNote} Pausing real-time memory keeps this gate required and stops new chain recording.${upgrade}`;
 }
 
 export function blockHeight(agent, paired = true) {

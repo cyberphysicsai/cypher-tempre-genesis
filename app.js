@@ -39,17 +39,7 @@ let setupWizard = null, setupSessionGeneration = 0;
 let nativePanel = null, agentSkills = null;
 let emergencyHalt = null, emergencyHaltBlocksWork = false;
 const runtimeHealthDisplay = createRuntimeHealthDisplay();
-const FRUITS = [
-  "Love",
-  "Peace",
-  "Joy",
-  "Kindness",
-  "Mildness",
-  "Self-control",
-  "Goodness",
-  "Patience",
-  "Faith",
-];
+const FRUITS = ["Love"];
 const DEFAULT_SETTINGS = {
   recall: true,
   fork: false,
