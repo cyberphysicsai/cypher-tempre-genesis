@@ -67,7 +67,7 @@ test('model context correlation supplies the managed skill but cannot bind a nat
 });
 test('original browser primitives each require fresh review and compound or personal-profile calls are refused', async t => {
   let reviews = 0, effects = 0;
-  const f = await fixture(t, { assessment: () => { const result = good(); if (++reviews === 2) result.fruitages.kindness = 20; return result; } });
+  const f = await fixture(t, { assessment: () => { const result = good(); if (++reviews === 2) result.fruitages.love = 20; return result; } });
   await f.register({ input: 'Click Continue, then click Finish in the owned browser.',
     toolAuthority: { enabled: true, acknowledged: true, tools: ['browser'], roots: [], networkHosts: ['example.com'], allowExecution: false },
     browserInvocation: {

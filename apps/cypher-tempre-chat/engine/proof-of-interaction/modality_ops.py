@@ -84,8 +84,7 @@ _FAM = {
 }
 _FAM_RX = {k: re.compile(v, re.I) for k, v in _FAM.items()}
 
-_COVENANT_FALLBACK = ["loving", "joyful", "peaceful", "patient", "kind",
-                      "good", "faithful", "gentle", "self-controlled"]
+_COVENANT_FALLBACK = ["love"]
 
 
 def _genesis_covenant():

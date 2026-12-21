@@ -22,17 +22,7 @@ let selectedBridgePort = "8790";
 let auditedAgent = null;
 let modelCatalogue = null, modelCatalogueLoading = false, modelSwitchBusy = false,
   modelCatalogueRevision = 0, selectedModelTier = 'byok', modelCatalogueError = '', lastByokDetails = null;
-const FRUITS = [
-  "Love",
-  "Peace",
-  "Joy",
-  "Kindness",
-  "Mildness",
-  "Self-control",
-  "Goodness",
-  "Patience",
-  "Faith",
-];
+const FRUITS = ["Love"];
 const DEFAULT_SETTINGS = {
   recall: true,
   fork: false,
@@ -931,7 +921,7 @@ function renderState() {
   if ($("exchangeDialog").open) renderExportFaculties();
   if (state.gate?.threshold)
     $("thresholdNote").textContent =
-      `While Timechain is active, every fruitage must meet the server-enforced minimum (${state.gate.threshold}/255), alongside native PoI acceptance. Deliberate dormancy uses plain model chat without this gate or chain recording.`;
+      `While Timechain is active, the 1-word genesis covenant (love) must meet the server-enforced minimum (${state.gate.threshold}/255), alongside native PoI acceptance. Deliberate dormancy uses plain model chat without this gate or chain recording.`;
   renderOperationControls();
   renderCognition();
   nativePanel.syncConnection({ connected: !!token, agentId: agentId() });

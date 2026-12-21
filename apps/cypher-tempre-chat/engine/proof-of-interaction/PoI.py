@@ -68,8 +68,7 @@ ASSERT = ["definitely", "certainly", "always", "never", "the fact", "clearly",
 try:
     from timechain import DEFAULT_COVENANT as GENESIS_FRUITAGES
 except Exception:                                        # pragma: no cover
-    GENESIS_FRUITAGES = ["loving", "joyful", "peaceful", "patient", "kind",
-                         "good", "faithful", "gentle", "self-controlled"]
+    GENESIS_FRUITAGES = ["love"]
 
 
 def clamp(x) -> int:

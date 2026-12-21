@@ -77,19 +77,18 @@ _FAM = {
     # v3.29: the "covenant" antithesis family (deceive|manipulate|malice|...) is REMOVED.
     # It was the hardcoded antithesis v3.27 deleted from the covenant path, left behind
     # here where its output was consumed by nobody. Judging whether an action is in tension
-    # with the genesis fruitages is semantic (v3.28's finding: any lexical rule either
+    # with the genesis covenant (`love`) is semantic (v3.28's finding: any lexical rule either
     # false-positives on ordinary words or is trivially paraphrased), so no regex stands in
     # for it. "Value Alignment Check" remains a faculty — a lens the agent reasons THROUGH —
     # with no deterministic op behind it.
 }
 _FAM_RX = {k: re.compile(v, re.I) for k, v in _FAM.items()}
 
-_COVENANT_FALLBACK = ["loving", "joyful", "peaceful", "patient", "kind",
-                      "good", "faithful", "gentle", "self-controlled"]
+_COVENANT_FALLBACK = ["love"]
 
 
 def _genesis_covenant():
-    """The genesis covenant words — the standard an action is judged against. Imported
+    """The genesis covenant — the 1-word love standard an action is judged against. Imported
     lazily from timechain (poq imports this module lazily, so a top-level import here
     would risk a cycle)."""
     try:

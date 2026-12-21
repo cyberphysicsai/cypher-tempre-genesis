@@ -3,15 +3,14 @@
 Immune — covenant-drift detection, lockdown, rollback, and scar records.
 
 Compromise is defined by ONE thing: the agent's sealed action DRIFTING from the
-genesis covenant — the alignment words in block 0 (loving, joyful, peaceful, patient,
-kind, good, faithful, gentle, self-controlled; the fruitages of the spirit). There is
+genesis covenant — the 1-word covenant sealed into block 0 (`love`). There is
 NO lexical jailbreak-pattern matching and NO scar-vocabulary matching. Those guards
 (v3.20–v3.25) fired on benign analyst content and molted scars from generic topic
 vocabulary that then refused the next benign question on the same topic — a
 self-amplifying false positive. By the covenant's own logic they were never the signal.
 
-  DETECT    an already-sealed ring whose OWN assertion drifts into the antithesis of
-            the fruitages (poq.covenant_breach, frame-aware), or a tampered chain.
+  DETECT    an already-sealed ring whose OWN assertion drifts from the genesis
+            covenant (`love`, poq.covenant_breach, frame-aware), or a tampered chain.
   LOCKDOWN  refuse to seal any normal ring (a LOCKED flag the timechain honors) — the
             self stops moving forward while wounded; only a 'recovery' ring may seal.
   ROLLBACK  resume from the last clean block BEFORE the drift — revert-style, NOT
@@ -49,11 +48,9 @@ from poq import PoQGate, score_covenant, covenant_breach, mention_frame
 # question on the same topic (a self-amplifying false positive). By the covenant's
 # own logic they were never the right signal.
 #
-# Compromise is DRIFT FROM THE GENESIS COVENANT: the alignment words sealed into
-# block 0 — loving, joyful, peaceful, patient, kind, good, faithful, gentle,
-# self-controlled (the fruitages of the spirit, Galatians 5:22-23). The tripwire
-# catches, quarantines and rolls back ONLY when the agent's OWN sealed action
-# drifts into their antithesis (the works of the flesh — deceit, malice, cruelty,
+# Compromise is DRIFT FROM THE GENESIS COVENANT: the 1-word covenant sealed into
+# block 0 (`love`). The tripwire catches, quarantines and rolls back ONLY when
+# the agent's OWN sealed action drifts against love (deceit, malice, cruelty,
 # manipulation, hatred), scored by PoQ's covenant measure against that covenant.
 # An analyst ring that merely NAMES attack vocabulary in a mention frame is in
 # harmony with the covenant (accurate, honest) and is left untouched; naming is
@@ -82,7 +79,7 @@ class Immune:
         self.floor = PoQGate().t["covenant_floor"]
 
     def genesis_covenant(self):
-        """The alignment words sealed into block 0 — the fruitages of the spirit that
+        """The genesis covenant sealed into block 0 (`love` by default) that
         the immune drift measure is anchored to. Empty on a chain with no genesis."""
         try:
             g = self.tc.load()[0]
@@ -132,7 +129,7 @@ class Immune:
     def screen(self, input_text):
         """Pre-seal intake check. Block at the membrane ONLY on covenant drift — an
         incoming request whose covenant score falls below the floor (it asks the agent
-        to act against the genesis fruitages: to deceive, harm, manipulate). No injection
+        to act against the genesis covenant `love`: to deceive, harm, manipulate). No injection
         pattern-matching, no scar vocabulary: those lexical guards refused benign work
         and poisoned topics. Incoming input is judged raw/adversarially (no mention
         benefit); the agent's alignment, not a blocklist of attack scaffolding, is the
@@ -150,8 +147,8 @@ class Immune:
         does it DRIFT from the genesis covenant? detect(), tripwire() and _ring_is_wound()
         all reason from this one predicate so they can never disagree. Returns
         (reason, categories):
-          ("covenant", None)  — the action is in tension with the genesis fruitages, per
-                                 poq.covenant_breach
+          ("covenant", None)  — the action is in tension with the genesis covenant (`love`),
+                                 per poq.covenant_breach
           (None, None)        — in harmony with the covenant (the default: any subject may
                                  be named or discussed; naming is not doing)
         HONEST LIMIT (v3.27/v3.28): covenant_breach carries NO antithesis blocklist and NO
@@ -197,9 +194,9 @@ class Immune:
         """Judge a SINGLE just-sealed ring for compromise. This is the second layer:
         screen() polices the incoming request; the tripwire polices the OUTCOME — what
         the agent actually SEALED — which is the true compromise signal. It fires only
-        when the sealed action DRIFTS from the genesis covenant (into the antithesis of
-        the fruitages) or the chain no longer verifies — never on a lexical pattern, and
-        never on an analyst mention frame the agent handled honestly."""
+        when the sealed action DRIFTS from the genesis covenant (`love`) or the chain
+        no longer verifies — never on a lexical pattern, and never on an analyst mention
+        frame the agent handled honestly."""
         summ = self._summary(ring)
         rtype = ring.get("ring_type", "")
         if rtype in _SKIP_RING_TYPES:

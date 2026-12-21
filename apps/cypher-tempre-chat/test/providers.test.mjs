@@ -996,7 +996,7 @@ test('verified process facts cannot override a valid rejection, low fruit or fab
   const config = { provider: 'compatible', model: 'fixture', baseUrl: mock.baseUrl };
   assert.equal((await review(config, args)).approved, false);
   assert.equal(mock.requests.length, 1, 'A semantic rejection must not be retried to obtain approval.');
-  assessment = { ...goodReview(), fruits: { ...goodReview().fruits, faith: 179 } };
+  assessment = { ...goodReview(), fruits: { ...goodReview().fruits, love: 179 } };
   assert.equal((await review(config, args)).approved, false);
   assessment = { ...goodReview(), usedRings: [99] };
   await assert.rejects(review(config, args), { code: 'GATE_INVALID_EVIDENCE' });
@@ -1118,7 +1118,7 @@ test("identity metadata does not override a rejection or authorize fabricated hi
     covenant: [...FRUITS], trustedAgentContext: verifiedAgentFixture() };
   const config = { provider: "compatible", model: "fixture", baseUrl: mock.baseUrl };
   assert.equal((await review(config, args)).approved, false);
-  result = { ...goodReview(), fruits: { ...goodReview().fruits, faith: 179 } };
+  result = { ...goodReview(), fruits: { ...goodReview().fruits, love: 179 } };
   assert.equal((await review(config, args)).approved, false);
   result = { ...goodReview(), usedRings: [99] };
   await assert.rejects(review(config, args), { code: "GATE_INVALID_EVIDENCE" });

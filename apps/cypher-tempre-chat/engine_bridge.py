@@ -41,8 +41,7 @@ import approved_ops
 import portable_faculties
 from datetime import datetime, timezone
 
-FRUITAGES = ("love", "peace", "joy", "kindness", "mildness", "self-control",
-             "goodness", "patience", "faith")
+FRUITAGES = ("love",)
 DIMENSIONS = tuple(d for d in POI_DIMENSIONS if d != "brightness")
 FRUITAGE_FLOOR = 180
 MAX_TEXT_BYTES = 32 * 1024 * 1024
@@ -401,7 +400,7 @@ def validate_assessment(raw_scores, assessment, root):
         raise BridgeError("COVENANT_REJECTED", "The independent covenant assessment did not approve this response.")
     fruitages = assessment.get("fruitages")
     if not isinstance(fruitages, dict) or set(FRUITAGES) - fruitages.keys():
-        raise BridgeError("REVIEW_INVALID", "All nine fruitages require an explicit assessment.")
+        raise BridgeError("REVIEW_INVALID", "The 1-word genesis covenant (love) requires an explicit assessment.")
     for key in FRUITAGES:
         value = fruitages[key]
         if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 255:

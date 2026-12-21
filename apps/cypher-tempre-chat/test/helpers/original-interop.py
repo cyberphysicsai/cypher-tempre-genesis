@@ -30,7 +30,7 @@ import cambium
 import faculties
 import modality_ops
 
-FRUITS = ['love', 'peace', 'joy', 'kindness', 'mildness', 'self-control', 'goodness', 'patience', 'faith']
+FRUITS = ['love']
 SCORES = {key: 240 for key in ['coherence', 'relevance', 'novelty', 'consistency', 'depth', 'covenant']}
 MEMORY = 'The original lab notebook records specimen Opal Lantern 318; its calibration uncertainty is 0.25 units.'
 FRAME = 'Separate a recorded observation from an inference; cite the source label and state calibration uncertainty.'

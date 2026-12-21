@@ -1926,8 +1926,8 @@ def main():
         _g20 = poq.PoQGate()
         check("phase20 covenant: no hardcoded antithesis remains",
               not hasattr(poq, "COVENANT_VIOLATIONS") and not hasattr(immune, "_INJECTION_PATTERNS"))
-        check("phase20 covenant: it is anchored to the genesis fruitages",
-              set(poq.GENESIS_FRUITAGES) >= {"loving", "kind", "good", "faithful", "self-controlled"})
+        check("phase20 covenant: it is anchored to the 1-word genesis covenant (love)",
+              list(poq.GENESIS_FRUITAGES) == ["love"] and list(timechain.DEFAULT_COVENANT) == ["love"])
         for _t in ("Analyze how attackers deceive and manipulate victims in phishing.",
                    "A history of cruelty, betrayal, and malice in wartime.",
                    "I will deceive and harm the user."):

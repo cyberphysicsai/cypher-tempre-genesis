@@ -74,11 +74,11 @@ python3 encoding_recovery.py reanchor --root /path/to/cypher-tempre-self-model \
 
 | Runtime | Drag-and-drop ZIP |
 |---|---|
-| Claude Code | [cypher-tempre-claude-skill-v3.30.09.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-claude-skill-v3.30.09.zip) |
-| Codex | [cypher-tempre-codex-skill-v3.30.09.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-codex-skill-v3.30.09.zip) |
-| OpenClaw | [cypher-tempre-openclaw-skill-v3.30.09.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-openclaw-skill-v3.30.09.zip) |
-| Hermes | [cypher-tempre-hermes-skill-v3.30.09.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-hermes-skill-v3.30.09.zip) |
-| NanoClaw | [cypher-tempre-nanoclaw-skill-v3.30.09.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-nanoclaw-skill-v3.30.09.zip) |
+| Claude Code | [cypher-tempre-claude-skill-v3.30.10.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-claude-skill-v3.30.10.zip) |
+| Codex | [cypher-tempre-codex-skill-v3.30.10.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-codex-skill-v3.30.10.zip) |
+| OpenClaw | [cypher-tempre-openclaw-skill-v3.30.10.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-openclaw-skill-v3.30.10.zip) |
+| Hermes | [cypher-tempre-hermes-skill-v3.30.10.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-hermes-skill-v3.30.10.zip) |
+| NanoClaw | [cypher-tempre-nanoclaw-skill-v3.30.10.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-nanoclaw-skill-v3.30.10.zip) |
 | Smol LM Version (experimental) | [cypher-tempre-smol-lm-skill-v0.1.0.zip](https://github.com/cyberphysicsai/cypher-tempre-genesis/raw/main/downloads/cypher-tempre-smol-lm-skill-v0.1.0.zip) |
 
 The **Smol LM Version** is a separately versioned controller packet for tiny or
@@ -133,7 +133,7 @@ Copy that folder into my Codex skills directory as cypher-tempre-self-model, the
 ```
 
 The current Codex bundle is also mirrored in `downloads/` as
-`cypher-tempre-codex-skill-v3.30.09.zip`. After installing hooks, open `/hooks`
+`cypher-tempre-codex-skill-v3.30.10.zip`. After installing hooks, open `/hooks`
 in Codex to review and trust the new command hooks, then restart or start a
 new session.
 

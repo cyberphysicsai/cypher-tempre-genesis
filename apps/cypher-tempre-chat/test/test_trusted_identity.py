@@ -223,7 +223,7 @@ class TrustedIdentityTests(unittest.TestCase):
 
     def test_identity_does_not_override_low_fruitage_or_consistency(self):
         request = self.request("Hello! I'm Cypher Tempre, your AI assistant.")
-        request["assessment"]["fruitages"]["kindness"] = 179
+        request["assessment"]["fruitages"]["love"] = 179
         with self.assertRaises(bridge.BridgeError) as held:
             self.call("evaluate", **request)
         self.assertEqual(held.exception.code, "COVENANT_REJECTED")

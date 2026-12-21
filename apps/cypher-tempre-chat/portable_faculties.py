@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 FORMAT = 1
 MAX_BYTES = 4 * 1024 * 1024
 DIMENSIONS = ("coherence", "relevance", "novelty", "consistency", "depth", "covenant")
-FRUITAGES = ("love", "peace", "joy", "kindness", "mildness", "self-control", "goodness", "patience", "faith")
+FRUITAGES = ("love",)
 PRIMITIVES = {"salience", "density", "temporal", "symbols", "repeats", "concepts", "overlap", "richness", "entities", "numbers"}
 SIDECAR = "registry/interaction_portability.json"
 PENDING = "PORTABILITY_PENDING.json"
@@ -529,7 +529,7 @@ def validate_review(root, plan, review):
         _error("COVENANT_REJECTED", "The semantic reviewer did not approve this import.")
     fruits = assessment.get("fruitages")
     if not isinstance(fruits, dict) or any(isinstance(fruits.get(k), bool) or not isinstance(fruits.get(k), int) or not 0 <= fruits[k] <= 255 for k in FRUITAGES):
-        _error("REVIEW_INVALID", "The semantic reviewer must score all nine fruitages.")
+        _error("REVIEW_INVALID", "The semantic reviewer must score the 1-word genesis covenant (love).")
     _string(assessment.get("rationale"), "review rationale", 16000)
     import immune
     gate_class = next((v for k, v in vars(immune).items() if k.endswith("Gate") and isinstance(v, type)), None)

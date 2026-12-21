@@ -127,7 +127,7 @@ class PortableFacultyTests(unittest.TestCase):
     def test_fresh_bound_review_and_stale_head_required_before_any_write(self):
         pack = self.pack(); preview = portable.preview_import(self.target, pack)
         before = (self.target / "chain/rings.jsonl").read_bytes()
-        review = self.reviewed(preview); review["assessment"]["fruitages"]["kindness"] = 12
+        review = self.reviewed(preview); review["assessment"]["fruitages"]["love"] = 12
         with self.assertRaises(portable.PortabilityError) as caught:
             portable.import_pack(self.target, pack, preview["expectedHead"], review, preview["planHash"])
         self.assertEqual(caught.exception.code, "COVENANT_REJECTED")

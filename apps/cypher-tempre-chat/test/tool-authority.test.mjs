@@ -293,7 +293,7 @@ test('goal tools reject other sessions, utility/plain/scratch calls, target fiel
     call('update_goal', { status: 'complete', note: 'x'.repeat(2001) }, 'oversized'), call('update_goal', { status: 'blocked', objective: 'replaced' }, 'replace')];
   for (const tool of denied) assert.equal((await f.request('tool', { tool })).allowed, false);
   assert.equal((await f.request('tool', { tool: call('update_goal', { status: 'blocked', note: 'A repeated external blocker prevents further progress.' }, 'blocked') })).allowed, true);
-  const low = await brokerFixture(t, { goals: true, disabled: true, assessment: () => { const value = good(); value.fruitages.kindness = 179; return value; } });
+  const low = await brokerFixture(t, { goals: true, disabled: true, assessment: () => { const value = good(); value.fruitages.love = 179; return value; } });
   assert.equal((await low.request('tool', { tool: call('update_goal', { status: 'complete' }) })).allowed, false);
   assert.equal(low.evaluations, 0);
 });

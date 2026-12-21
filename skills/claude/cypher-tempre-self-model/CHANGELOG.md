@@ -1,5 +1,18 @@
 # Changelog
 
+## v3.30.10 - 2026-12-21
+
+Unifies the Genesis covenant across all five skill bundles to the 1-word covenant
+**`love`** (`DEFAULT_COVENANT = ["love"]`).
+
+### Changed
+- **1-word Genesis covenant (`love`).** Updated `timechain.py` (`DEFAULT_COVENANT = ["love"]`),
+  `poq.py` (`GENESIS_FRUITAGES` fallback), `modality_ops.py` (`_COVENANT_FALLBACK`), `immune.py`,
+  `frames.py`, `recall_cli.py`, and `SKILL.md` across all five bundles to anchor new Timechains
+  on the single-word Genesis covenant `love` instead of the older nine-word fruitages list.
+- **Backward compatibility preserved.** Existing sealed Timechains keep their immutable Ring 0
+  covenant intact and continue verifying cleanly without migration.
+
 ## v3.30.09 - 2026-12-21
 
 Mathematically lossless runtime performance release across all five skill bundles.

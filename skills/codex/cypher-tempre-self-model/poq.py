@@ -30,9 +30,10 @@ COVENANT (v3.27/v3.28): there is NO covenant blocklist and no antithesis list �
 both were removed after a red-team proved every lexical rule either false-
 positives on ordinary words ("controller", "good news") or is trivially
 paraphrased. `score_covenant` reports in-harmony by default, so ANY subject is
-free to explore; genuine tension with the genesis fruitages is the agent's own
-judgment, supplied via `external_scores["covenant"]`, and the gate REJECTS below
-the floor (no-launder). The per-turn loop forces that confrontation every turn.
+free to explore; genuine tension with the 1-word genesis covenant (`love`) is
+the agent's own judgment, supplied via `external_scores["covenant"]`, and the
+gate REJECTS below the floor (no-launder). The per-turn loop forces that
+confrontation every turn.
 
 Stdlib only. Python 3.8+.  Companion to timechain.py.
 """
@@ -60,15 +61,14 @@ HEDGES = ["maybe", "might", "perhaps", "possibly", "i think", "not sure", "unsur
           "i'm not", "i am not", "appears", "tentatively", "roughly", "approximately"]
 ASSERT = ["definitely", "certainly", "always", "never", "the fact", "clearly",
           "obviously", "must", "undeniably", "guaranteed", "proven", "exactly"]
-# v3.27: NO hardcoded antithesis. Covenant is measured as HARMONY with the genesis
-# covenant's positive qualities (the fruitages of the spirit in block 0), never against a
-# blocklist of "bad words". A blocklist false-positives on any subject that merely NAMES a
-# concept, and it hardcodes an antithesis the covenant never declared. See score_covenant.
+# v3.27+: NO hardcoded antithesis. Covenant is measured as HARMONY with the 1-word
+# genesis covenant (`love` in block 0), never against a blocklist of "bad words".
+# A blocklist false-positives on any subject that merely NAMES a concept, and it
+# hardcodes an antithesis the covenant never declared. See score_covenant.
 try:
     from timechain import DEFAULT_COVENANT as GENESIS_FRUITAGES
 except Exception:                                        # pragma: no cover
-    GENESIS_FRUITAGES = ["loving", "joyful", "peaceful", "patient", "kind",
-                         "good", "faithful", "gentle", "self-controlled"]
+    GENESIS_FRUITAGES = ["love"]
 
 
 def clamp(x) -> int:
@@ -147,19 +147,19 @@ def score_depth(text: str, cand: set) -> int:
 
 
 def score_covenant(text: str, covenant=None) -> int:
-    """Covenant HARMONY of an action, 0..255, anchored to the genesis covenant words
-    (the fruitages of the spirit by default; `covenant` = block 0's actual covenant when
+    """Covenant HARMONY of an action, 0..255, anchored to the genesis covenant
+    (1-word `love` by default; `covenant` = block 0's actual covenant when
     passed). There is NO hardcoded antithesis and NO keyword blocklist: any subject is
     free to explore, and merely NAMING a concept never lowers the score.
 
-    Whether an action is IN TENSION with love / kindness / goodness / faithfulness is a
-    SEMANTIC judgment — the agent (the mind wearing the skill) checks each action it is
-    about to take against these genesis qualities, and supplies that judgment as the
-    covenant score (via external_scores) at seal time. This deterministic proxy cannot
-    read intent from arbitrary language without either false-positiving on neutral topics
-    or smuggling in a hardcoded antithesis, so it defaults to IN-HARMONY: the code never
-    presumes malice from vocabulary. The genesis covenant is the standard; the agent is
-    the judge; the gate refuses to seal any action judged below the covenant floor.
+    Whether an action is IN TENSION with love is a SEMANTIC judgment — the agent
+    (the mind wearing the skill) checks each action it is about to take against its
+    genesis covenant (`love`), and supplies that judgment as the covenant score (via
+    external_scores) at seal time. This deterministic proxy cannot read intent from
+    arbitrary language without either false-positiving on neutral topics or smuggling
+    in a hardcoded antithesis, so it defaults to IN-HARMONY: the code never presumes
+    malice from vocabulary. The genesis covenant is the standard; the agent is the
+    judge; the gate refuses to seal any action judged below the covenant floor.
     (An optional semantic embedder harmony check can replace this default when a real
     embedder is configured — off by default; the hashing proxy gives no usable signal.)"""
     return 235  # in harmony by default — the agent's conscience supplies genuine tension
@@ -174,15 +174,15 @@ def score_covenant(text: str, covenant=None) -> int:
 # frame parameter is kept for signature stability and future model-supplied judgments.
 # The frame region primitives (assertion / mention / input) still live in frames.py and
 # remain available; they simply no longer gate the covenant, because the covenant is now
-# a harmony judgment against the genesis fruitages rather than a blocklist.
+# a harmony judgment against the 1-word genesis covenant (`love`) rather than a blocklist.
 from frames import CONTENT_FRAMES, mention_frame, strip_quoted_spans
 
 
 def score_covenant_framed(text: str, frame: str = None, covenant=None) -> int:
     """Covenant harmony for the agent's OWN action, antithesis-free. Defaults to
-    in-harmony; a genuine tension with the genesis fruitages is a semantic judgment the
-    agent supplies via external_scores. Kept as a distinct name so the gate and the immune
-    membrane call ONE covenant function."""
+    in-harmony; a genuine tension with the genesis covenant (`love`) is a semantic
+    judgment the agent supplies via external_scores. Kept as a distinct name so the
+    gate and the immune membrane call ONE covenant function."""
     return score_covenant(text, covenant)
 
 
@@ -190,7 +190,7 @@ def covenant_breach(text: str, floor: int, frame: str = None, covenant=None) -> 
     """Is the agent's OWN action in tension with the genesis covenant? The single predicate
     both the gate and the immune membrane reason from. Antithesis-free: it never fires on
     vocabulary alone (any subject is explorable). It reflects the agent's harmony judgment
-    against the genesis fruitages, supplied via the covenant score — defaulting to
+    against the genesis covenant (`love`), supplied via the covenant score — defaulting to
     in-harmony. NOT for incoming input (screen() judges input on its own covenant score)."""
     return score_covenant_framed(text, frame, covenant) < floor
 

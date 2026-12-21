@@ -1107,7 +1107,7 @@ test("a failed re-review during flush retains buffer without committing", async 
   const f = await fixture(t, {
     review: () => {
       const result = goodReview();
-      if (held) result.fruits.faith = 0;
+      if (held) result.fruits.love = 0;
       return result;
     },
   });

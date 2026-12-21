@@ -115,7 +115,7 @@ class EngineBridgeTests(unittest.TestCase):
         for name in ("senses.json", "modalities.json"):
             shutil.copyfile(bridge.ENGINE / "registry" / name, legacy / "registry" / name)
         tc = bridge.Timechain(legacy)
-        tc.genesis("Original Agent")
+        tc.genesis("Original Agent", covenant=["loving", "joyful", "peaceful", "patient", "kind", "good", "faithful", "gentle", "self-controlled"])
         tc.seal("experience", {"summary": "A prior agent session."}, poi={d: 230 for d in bridge.DIMENSIONS})
         before = tc.rings_path.read_bytes()
         self.root = legacy

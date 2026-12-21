@@ -296,7 +296,7 @@ test(
     const f = await fixture(t, {
       review: () => {
         const result = assessment();
-        result.fruits["self-control"] = 1;
+        result.fruits["love"] = 1;
         return result;
       },
     });

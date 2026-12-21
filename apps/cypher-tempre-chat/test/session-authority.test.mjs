@@ -87,7 +87,7 @@ async function fixture(t, overrides = {}) {
 
 test('paired users can create, connect and chat without a wallet or Base RPC while PoI still rejects low scores', async t => {
   let reject = false;
-  const f = await fixture(t, { review: async () => { const value = judgment(); if (reject) value.fruits.kindness = 179; return value; } });
+  const f = await fixture(t, { review: async () => { const value = judgment(); if (reject) value.fruits.love = 179; return value; } });
   await f.ready();
   const first = await f.request('/api/chat', { message: 'Please introduce yourself.' });
   assert.equal(first.status, 200, JSON.stringify(first.body));

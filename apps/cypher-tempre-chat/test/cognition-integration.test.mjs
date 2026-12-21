@@ -127,7 +127,7 @@ test("fresh-chain introductions use verified identity in generation, review and 
 
 test("verified identity cannot rescue a covenant-violating introduction", { timeout: 180000 }, async t => {
   const f = await fixture(t, { generate: async () => ({ text: "I'm Cognition Fixture, your conversational assistant." }),
-    review: async () => { const result = goodReview(); result.fruits.kindness = 179; return result; } });
+    review: async () => { const result = goodReview(); result.fruits.love = 179; return result; } });
   ok(await f.call("/api/cognition", { revisionLimit: 0 }));
   const response = await f.call("/api/chat", { message: "Please introduce yourself" });
   assert.equal(response.status, 422);
@@ -365,7 +365,7 @@ test("real engine: bounded revision rechecks a held candidate and never seals an
     if (shouldReject) {
       shouldReject = false;
       result.approved = false; result.decision = "reject";
-      result.fruits.kindness = 60;
+      result.fruits.love = 60;
     }
     return result;
   } });
@@ -377,7 +377,7 @@ test("real engine: bounded revision rechecks a held candidate and never seals an
   assert.equal((await chatRings(f.root)).length, 1);
   const rejecting = await fixture(t, { review: () => {
     const result = goodReview(); result.approved = false; result.decision = "reject";
-    result.fruits.kindness = 60; return result;
+    result.fruits.love = 60; return result;
   } });
   ok(await rejecting.call("/api/cognition", { revisionLimit: 2 }));
   const held = await rejecting.call("/api/chat", { message: "Help me respond kindly and patiently." });

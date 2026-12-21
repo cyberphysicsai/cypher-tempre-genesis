@@ -665,7 +665,7 @@ test(
       review: async () => {
         reviews++;
         const assessment = reviewResult();
-        if (reviews === 2) assessment.fruits.kindness = 1;
+        if (reviews === 2) assessment.fruits.love = 1;
         return assessment;
       },
       engine: async (request) => {

@@ -43,7 +43,7 @@ const upstream = http.createServer(async (req, res) => {
   }
   const assessment = JSON.parse(review);
   if (format === 'missing-evidence') delete assessment.usedRings;
-  if (format === 'low-score') assessment.fruits.kindness = 179;
+  if (format === 'low-score') assessment.fruits.love = 179;
   const assessmentText = JSON.stringify(assessment);
   const content = isReview ? (format === 'fenced' ? '```json\n' + assessmentText + '\n```' : assessmentText) : isPlanner ? plan : answer;
   if (!body.stream) {

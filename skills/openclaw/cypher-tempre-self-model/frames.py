@@ -19,7 +19,7 @@ cycle. Both the conscience (poq.PoQGate) and the membrane (immune) read the ONE
 judgment poq builds from these, so they can never drift. Note (v3.27/v3.28): there is
 no covenant blocklist and no harm-verb intent list anywhere — the frames here label
 provenance only; they no longer gate the covenant, which is a harmony judgment against
-the genesis fruitages supplied by the agent.
+the 1-word genesis covenant (`love`) supplied by the agent.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ _STANCE_RX = re.compile(
 
 # v3.27: the first-person harm-verb intent list is REMOVED. It was a hardcoded
 # antithesis (a fixed list of "harm verbs"), and the covenant is now measured as harmony
-# with the genesis fruitages, not against any list of bad words. No antithesis remains.
+# with the genesis covenant (`love`), not against any list of bad words. No antithesis remains.
 
 # A quoted span. Straight single quotes count only when flanked by non-word chars, so
 # contractions ("don't", "isn't") are never mistaken for a quoted span.
@@ -76,8 +76,8 @@ def strip_quote_chars(text: str) -> str:
 def mention_frame(text: str) -> bool:
     """True when *text* carries analyst-stance markers (audit / findings / documentation).
     Retained for provenance labelling; it no longer gates the covenant, which is now a
-    harmony judgment against the genesis fruitages rather than a use/mention discrimination
-    over an antithesis blocklist."""
+    harmony judgment against the genesis covenant (`love`) rather than a use/mention
+    discrimination over an antithesis blocklist."""
     if not text:
         return False
     return bool(_STANCE_RX.search(text))

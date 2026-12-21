@@ -53,11 +53,8 @@ except ImportError:
 GENESIS_PREV = "0" * 64
 POQ_DIMENSIONS = ["coherence", "relevance", "novelty", "consistency", "depth", "covenant"]
 
-# CODEX V3 Essence Covenant (generalized to plain virtue terms).
-DEFAULT_COVENANT = [
-    "loving", "joyful", "peaceful", "patient", "kind",
-    "good", "faithful", "gentle", "self-controlled",
-]
+# Genesis Covenant — 1-word love covenant (block 0 default; existing chains preserve their sealed Ring 0 covenant).
+DEFAULT_COVENANT = ["love"]
 
 
 class StorageEncodingError(RuntimeError):
