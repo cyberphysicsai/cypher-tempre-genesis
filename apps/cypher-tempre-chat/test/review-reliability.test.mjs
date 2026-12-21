@@ -88,7 +88,7 @@ test('a rejection or low fruit score is final even when another required field i
   for (const kind of ['reject', 'low-fruit', 'missing-evidence', 'reject-missing', 'low-missing']) await t.test(kind, async t => {
     const value = good();
     if (kind.startsWith('reject')) value.decision = 'reject';
-    if (kind.startsWith('low')) value.fruits.joy = 179;
+    if (kind.startsWith('low')) value.fruits.love = 179;
     if (kind === 'missing-evidence' || kind.endsWith('-missing')) delete value.usedRings;
     const mock = await provider(t, () => answer(JSON.stringify(value)));
     if (kind === 'missing-evidence' || kind.endsWith('-missing')) {
