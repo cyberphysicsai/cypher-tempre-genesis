@@ -457,6 +457,36 @@ def test_bundle_py_parity_and_untouched_skill_md():
         check(f"{b.parent.name}: SKILL.md byte-identical to main", (b / "SKILL.md").read_bytes() == main_bytes)
 
 
+def test_hippocampus_json_fallback_without_sqlite():
+    import hippocampus as hip_mod
+    tmp = Path(tempfile.mkdtemp(prefix="ct-nosqlite-"))
+    prev = hip_mod._SQLITE_OK
+    try:
+        hip_mod._SQLITE_OK = False
+        tc = timechain.Timechain(tmp)
+        tc.genesis(name="NoSqliteTest")
+        tc.seal("turn", {"summary": "Pyodide fallback stores orbital telemetry without sqlite3",
+                         "labels": {"keywords": ["pyodide", "orbital", "telemetry"], "entities": ["WASM"]}})
+        h = hip_mod.Hippocampus(tmp)
+        b = h.build()
+        st1 = h.status()
+        check("hippocampus no-sqlite build uses JSON backend",
+              b["indexed"] == 2 and st1["backend"] == "json" and not h.db_path.exists()
+              and h.postings_path.exists() and h.offsets_path.exists(),
+              str(st1))
+        tc.seal("turn", {"summary": "Incremental JSON update adds quantum diffraction ring",
+                         "labels": {"keywords": ["quantum", "diffraction"], "entities": []}})
+        u = h.ensure_current()
+        ids = h.search("quantum diffraction")
+        fetched = h.fetch(ids)
+        check("hippocampus no-sqlite incremental update + search + fetch work cleanly",
+              u.get("added") == 1 and ids == [2] and len(fetched) == 1 and fetched[0]["index"] == 2,
+              f"u={u}, ids={ids}")
+    finally:
+        hip_mod._SQLITE_OK = prev
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     print("cypher-tempre lossless fast-path regressions")
     test_embed_equivalence()
@@ -466,6 +496,7 @@ def main():
     test_first_ring_and_brief()
     test_lazy_imports_and_accel()
     test_sqlite_hippocampus_and_embeddings()
+    test_hippocampus_json_fallback_without_sqlite()
     test_hook_prebrief_and_deferred_maintenance()
     test_compound_verbs_audit_step_and_answer_seal_turn()
     test_ct_mcp_and_worker()

@@ -46,6 +46,22 @@ from pathlib import Path
 from timechain import Timechain, atomic_write_json
 import embed as embmod
 
+_SQLITE_OK = None
+
+
+def _sqlite_available() -> bool:
+    """True when stdlib sqlite3 is importable (False in minimal WASM/Pyodide
+    builds where the sqlite3 wheel is not loaded)."""
+    global _SQLITE_OK
+    if _SQLITE_OK is None:
+        try:
+            import sqlite3  # noqa: F401
+            _SQLITE_OK = True
+        except Exception:
+            _SQLITE_OK = False
+    return _SQLITE_OK
+
+
 WORD_RE = re.compile(r"[a-z0-9']+")
 
 # ---- v3.15 stem + synonym folding ------------------------------------------
@@ -248,9 +264,12 @@ class Hippocampus:
                          if self.lsh_path.exists() else {})
         return self._lsh
 
+    def _use_sqlite(self) -> bool:
+        return _sqlite_available() and self.db_path.exists()
+
     def _load(self):
         self._load_meta()
-        if self.db_path.exists():
+        if self._use_sqlite():
             self._loaded = True
             return
         if self._loaded:
@@ -356,11 +375,119 @@ class Hippocampus:
             else:
                 self._meta["lsh_skipped_foreign"] = self._meta.get("lsh_skipped_foreign", 0) + 1
 
+    # ---- JSON fallback build / update (for WASM/Pyodide without sqlite3) ----
+    def _index_ring_json(self, off, ring):
+        idx = ring.get("index")
+        if idx is None or idx == 0:
+            return
+        idx = int(idx)
+        key = str(idx)
+        if key in self._offsets:
+            return
+        self._offsets[key] = off
+        for t in _ring_terms(ring):
+            self._postings.setdefault(t, []).append(idx)
+        labels = ring.get("payload", {}).get("labels") or {}
+        emb = labels.get("embedding")
+        if emb:
+            fp = labels.get("embedding_fingerprint") or embmod.LEGACY_FINGERPRINT
+            bank = self._meta.get("embedding_fingerprint")
+            if bank is None:
+                self._meta["embedding_fingerprint"] = bank = fp
+            if fp == bank:
+                sig = str(self._signature(emb))
+                self._lsh.setdefault(sig, []).append(idx)
+            else:
+                self._meta["lsh_skipped_foreign"] = self._meta.get("lsh_skipped_foreign", 0) + 1
+
+    def _save_json_index(self):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write(self.postings_path, self._postings)
+        _atomic_write(self.offsets_path, self._offsets)
+        _atomic_write(self.lsh_path, self._lsh)
+        _atomic_write(self.meta_path, self._meta)
+
+    def _build_json(self):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._postings, self._offsets, self._lsh = {}, {}, {}
+        self._meta = {
+            "backend": "json",
+            "schema": 1,
+            "lsh_seed": self.LSH_SEED,
+            "lsh_bits": self.LSH_BITS,
+            "embedding_fingerprint": (embmod.fingerprint_of(self.embedder)
+                                      if self.embedder is not None else None),
+            "lsh_skipped_foreign": 0,
+        }
+        self._meta_loaded = True
+        self._loaded = True
+        self._planes = None
+        self._end_offset = 0
+        count = 0
+        if self.tc.rings_path.exists():
+            for off, ring in self._scan(0):
+                self._index_ring_json(off, ring)
+                count += 1
+        head = self.tc._tail_ring()
+        self._meta.update({
+            "indexed_bytes": self._end_offset,
+            "indexed_count": count,
+            "head_hash": head.get("ring_hash") if head else None,
+            "head_index": head.get("index") if head else None,
+            "terms": len(self._postings),
+            "lsh_buckets": len(self._lsh),
+        })
+        self._save_json_index()
+        return {"indexed": count, "terms": len(self._postings), "lsh_buckets": len(self._lsh)}
+
+    def _update_json(self):
+        self._load_meta()
+        if not self._meta or not self.postings_path.exists() or not self.offsets_path.exists():
+            return self._build_json()
+        indexed_bytes = int(self._meta.get("indexed_bytes", 0))
+        if not self.tc.rings_path.exists():
+            return self._build_json()
+        try:
+            file_size = self.tc.rings_path.stat().st_size
+        except OSError:
+            return self._build_json()
+        if file_size < indexed_bytes:
+            return self._build_json()
+        self._ensure_postings_json()
+        self._ensure_offsets_json()
+        self._ensure_lsh_json()
+        self._loaded = True
+        self._end_offset = indexed_bytes
+        added = 0
+        for off, ring in self._scan(indexed_bytes):
+            self._index_ring_json(off, ring)
+            added += 1
+        if not added:
+            if self.stale():
+                return self._build_json()
+            return {"added": 0}
+        head = self.tc._tail_ring()
+        self._meta.update({
+            "backend": "json",
+            "schema": 1,
+            "indexed_bytes": self._end_offset,
+            "indexed_count": self._meta.get("indexed_count", 0) + added,
+            "head_hash": head.get("ring_hash") if head else None,
+            "head_index": head.get("index") if head else None,
+            "terms": len(self._postings),
+            "lsh_buckets": len(self._lsh),
+        })
+        self._save_json_index()
+        return {"added": added}
+
     # ---- build / update ----
     def build(self):
-        """Full rebuild from the chain into the SQLite WAL derived index.
+        """Full rebuild from the chain into the SQLite WAL derived index (falling
+        back to JSON when sqlite3 is absent, e.g. minimal WASM/Pyodide runtimes).
         The index is derived — safe to delete and regenerate at any time;
         the chain remains the only source of truth."""
+        if not _sqlite_available():
+            return self._build_json()
         import sqlite3
         self.dir.mkdir(parents=True, exist_ok=True)
         self._postings, self._offsets, self._lsh = None, None, None
@@ -457,6 +584,8 @@ class Hippocampus:
     def update(self):
         """Index only the rings appended since the last build — true O(new) via
         SQLite WAL append without re-reading or rewriting the existing index."""
+        if not _sqlite_available():
+            return self._update_json()
         import sqlite3
         self._load_meta()
         if not self._meta or not self.db_path.exists():
@@ -560,7 +689,9 @@ class Hippocampus:
         A bank built for a different embedder's vector space is rebuilt, not patched —
         the index is derived, so a rebuild is always safe and always sound."""
         self._load_meta()
-        if not self._meta or not self.db_path.exists():
+        has_index = (self._use_sqlite() if _sqlite_available()
+                     else (self.postings_path.exists() and self.offsets_path.exists()))
+        if not self._meta or not has_index:
             return self.build()
         if self.embedder is not None:
             bank = self._meta.get("embedding_fingerprint")
@@ -588,7 +719,7 @@ class Hippocampus:
                 query_embedding = None       # foreign space: LSH neighbours would be noise;
                 #                              the lexical postings still serve the query
 
-        if self.db_path.exists():
+        if self._use_sqlite():
             conn = self._connect(write=False)
             try:
                 if qtoks:
@@ -632,7 +763,7 @@ class Hippocampus:
                 conn.close()
             return [idx for idx, _ in scores.most_common(limit)]
 
-        # Legacy JSON fallback (read-only compatibility with pre-SQLite indexes)
+        # JSON fallback (WASM/Pyodide without sqlite3, or legacy pre-SQLite indexes)
         postings = self._ensure_postings_json()
         for t in qtoks:
             posting = postings.get(t)
@@ -657,7 +788,7 @@ class Hippocampus:
             return []
         ids = sorted({int(x) for x in indices})
         off_map = {}
-        if self.db_path.exists():
+        if self._use_sqlite():
             conn = self._connect(write=False)
             try:
                 for chunk in _chunked(ids):
@@ -694,7 +825,7 @@ class Hippocampus:
     def get_embeddings(self, indices=None):
         """Load packed float64 embeddings from the derived SQLite sidecar in O(k)
         without parsing full ring JSON. Returns {ring_idx: array('d')}."""
-        if not self.db_path.exists():
+        if not self._use_sqlite():
             return {}
         out = {}
         conn = self._connect(write=False)
@@ -726,7 +857,7 @@ class Hippocampus:
         terms_count = self._meta.get("terms")
         lsh_count = self._meta.get("lsh_buckets")
         if (terms_count is None or lsh_count is None):
-            if self.db_path.exists():
+            if self._use_sqlite():
                 conn = self._connect(write=False)
                 try:
                     if terms_count is None:

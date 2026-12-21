@@ -123,10 +123,9 @@ async function runEnforce(ctx, command) {
   return runPython(ctx, "enforce.py", [command]);
 }
 
-async function isDormant(ctx) {
-  const result = await runPython(ctx, "dormancy.py", ["status"]);
-  const firstLine = `${result.stdout}\n${result.stderr}`.trim().split(/\r?\n/, 1)[0] || "";
-  return /^\s*(paused|dormant)\b/i.test(firstLine);
+function isDormant(ctx) {
+  // Matches dormancy.py Dormancy.is_paused(): chain/PAUSED presence is canonical.
+  return existsSync(resolve(ctx.chainRoot, "chain", "PAUSED"));
 }
 
 function turnKey(event, ctx) {
