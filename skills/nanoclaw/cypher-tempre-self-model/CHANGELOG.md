@@ -1,5 +1,69 @@
 # Changelog
 
+## v3.30.09 - 2026-12-21
+
+Mathematically lossless runtime performance release across all five skill bundles.
+Preserves `SKILL.md` verbatim across every runtime (zero prompt changes, zero
+behavioral or benchmark regressions) while cutting cold CLI latency, turning
+Hippocampus updates into true O(1) appends, reducing per-turn tool round-trips,
+and adding a pure-stdlib warm MCP/worker server.
+
+### Added
+- **One-call pre-turn brief (`recall.py brief`).** Consolidates dormancy check,
+  chain verification (`--fast` optional), epoch check, Ring 0 covenant, immune
+  intake screen, recall-first routing (`REPLAY` | `PARTIAL` | `MODEL`), O(k)
+  evidence fetch, overdue conjectures, and read-only enforcement status into one
+  invocation (human or `--json`).
+- **Pre-turn hook briefing & session-end drain (`enforce.py`).** When
+  `UserPromptSubmit` receives a prompt, `enforce.py user-prompt` pre-computes
+  covenant, immune screen, route decision, and O(k) evidence excerpts inside the
+  hook context (opt-out via `CT_HOOK_PREBRIEF=0`). Added `enforce.py session-end`
+  to drain deferred maintenance off the interactive turn path.
+- **Compound batch CLI verbs.** `audit.py step` combines `record` and `next` in a
+  single invocation with unchanged deep-review content anchoring and batch limits.
+  `recall.py answer --seal-turn` verifies cited spans and runs the full enforced
+  turn seal in one call when cited.
+- **Pure-stdlib warm stdio MCP server and pipe worker (`ct_mcp.py`).** Keeps
+  cache-coherent `Recall` and `Timechain` instances in memory across calls with
+  zero external packages, no network sockets, no child-process spawning, and no
+  dynamic evaluation. Supports both MCP JSON-RPC 2.0 (`Content-Length` and NDJSON
+  framing) and `--worker` NDJSON pipe mode.
+- **Optional native accelerator shim (`_accel.py`).** Transparently delegates
+  vector dot products, SHA-256, and Blake2b feature hashing to an optional local
+  `_ct_fast` extension if installed, defaulting to zero-overhead stdlib routines
+  (`math.sumprod`, `hashlib`, bounded `lru_cache`).
+
+### Improved
+- **SQLite WAL derived Hippocampus backend (`hippocampus.py`).** Uses
+  `chain/hippocampus/index.sqlite` (`WITHOUT ROWID` clustered postings and LSH
+  tables, term document-frequency table, and lossless IEEE-754 float64 packed
+  embedding sidecar) alongside `meta.json`. Incremental per-seal updates are true
+  O(1) (~2.0 ms flat at 50–2,000 rings), with automatic rollback/corruption
+  recovery and lazy read-only fallback for legacy JSON indexes.
+- **Exact hot-path engine optimizations.** Vectorized dot products (`math.sumprod`)
+  and cached feature hashing in `embed.py`; deterministic faculty embedding cache
+  and hoisted norms in `cambium.semantic_dissonance`; byte-exact validated read
+  cache in `registry_store.py`; single-pass `_verify_and_capture` with SHA-256
+  prefix receipt in `timechain.py` and `immune.py`; exact-union regex prefilter in
+  `almanac.py`; pre-tokenized span grounding reuse in `guard.py`; single-pass
+  corpus loading and lazy excerpt formatting in `recall.py`.
+- **Lazy-import startup diet.** Defers heavy stdlib and optional modules (`cphy`,
+  `learner`, `extractor`, `mimetypes`, `argparse`, `hmac`, `shlex`, `uuid`,
+  `sqlite3`) until their code paths are needed.
+- **Lock-guarded and deferrable maintenance (`recall_cli.py`).** Serializes
+  maintenance with stale-safe `chain/.maint.lock` and supports
+  `CT_AUTOMAINT_DEFER=1` to defer heavy rebuilds/dreams to `enforce.py session-end`.
+
+### Verification
+- All seven test suites pass (`tests/test_fast_path.py` 65/65, `tests/test_smoke.py`
+  112/112, `tests/test_gate_discrimination.py` 12/12, `tests/test_utf8_io.py`
+  20/20, `tests/test_registry_integrity.py` 7/7, `tests/test_smol_lm.py` 3/3, and
+  28-phase `tests/selftest.py`).
+- Head-to-head parity verified against `v3.30.08` at 50, 500, and 2,000 rings
+  (exact output match on routing, fetch, and gather; 3.0x–6.8x faster warm
+  `route + turn`, up to 38.5% faster cold turns at 2,000 rings, and ~48% fewer
+  tool calls with `audit.py step`).
+
 ## v3.30.08 - 2026-08-05
 
 Prevents an unreadable promoted-faculty registry from degrading to an empty
