@@ -93,16 +93,20 @@ def coverage(a: set, b: set) -> float:
     return len(a & b) / len(a)
 
 
-def _strings(obj):
-    out = []
+def _collect_strings(obj, out):
     if isinstance(obj, str):
         out.append(obj)
     elif isinstance(obj, dict):
         for v in obj.values():
-            out += _strings(v)
+            _collect_strings(v, out)
     elif isinstance(obj, list):
         for v in obj:
-            out += _strings(v)
+            _collect_strings(v, out)
+
+
+def _strings(obj):
+    out = []
+    _collect_strings(obj, out)
     return out
 
 
@@ -534,7 +538,8 @@ class PoQGate:
             # and so the sealed verdict carries computed span->ring credit.
             try:
                 import guard as guardmod
-                report = guardmod.guard_report(candidate, chain, context)
+                report = guardmod.guard_report(candidate, chain, context,
+                                               _ring_token_sets=ring_token_sets)
                 verdict["span_grounding"] = guardmod.compact(report)
                 if decision == "FORCE_UNCERTAINTY" and report["unsupported"]:
                     names = "; ".join(f"“{u[:70]}…”" if len(u) > 70 else f"“{u}”"

@@ -90,7 +90,8 @@ def route(root: Path, query: str, context: str = "", top: int = 5) -> dict:
     recalled = []
     try:
         import hippocampus as hip
-        hits = hip.Hippocampus(root).search(query, context=context)[:top]
+        hippo = hip.Hippocampus(root)
+        hits = hippo.search(query, context=context)[:top]
         # search returns ring INDEXES (ints) or scored dicts depending on
         # version — normalize both, resolving summaries from the chain.
         idxs = []
@@ -106,11 +107,22 @@ def route(root: Path, query: str, context: str = "", top: int = 5) -> dict:
             from poq import tokens as _toks
             want = set(idxs)
             texts = {}
-            for r in Timechain(root).load():
-                if r["index"] in want:
+            for r in hippo.fetch(idxs):
+                idx_r = r.get("index")
+                if idx_r in want:
                     p = r.get("payload") or {}
-                    texts[r["index"]] = (p.get("summary") or p.get("objective")
-                                         or p.get("function") or json.dumps(p)[:300])
+                    texts[idx_r] = (p.get("summary") or p.get("objective")
+                                    or p.get("function") or json.dumps(p)[:300])
+            missing = want - set(texts)
+            if missing:
+                for r in Timechain(root).iter_rings():
+                    if r["index"] in missing:
+                        p = r.get("payload") or {}
+                        texts[r["index"]] = (p.get("summary") or p.get("objective")
+                                             or p.get("function") or json.dumps(p)[:300])
+                        missing.discard(r["index"])
+                        if not missing:
+                            break
             # REAL relevance: content-word overlap between query and ring text
             # (rank-based pseudo-scores made every stray hit look strong — the
             # v3.13 build test caught an interplanetary-protocol query routing

@@ -166,11 +166,11 @@ def set_auto_sprout(root: Path, enabled: bool) -> dict:
     return auto_sprout_status(root)
 
 
-def load_grown(root: Path) -> dict:
+def load_grown(root: Path, *, readonly: bool = False) -> dict:
     """The per-user store of PROMOTED faculties. Kept OUT of the shipped base registries
     (modalities.json / senses.json) and gitignored — like emergent.json and chain/ — so an
     upgrade that overwrites the base files can never lose a user's promoted faculties."""
-    return load_registry(root, "grown.json", missing_ok=True)
+    return load_registry(root, "grown.json", missing_ok=True, readonly=readonly)
 
 
 def save_grown(root: Path, data: dict):
@@ -190,11 +190,13 @@ def migrate_legacy_promotions(root: Path) -> bool:
         p = root / "registry" / fname
         if not p.exists():
             continue
+        probe = load_registry(root, fname, readonly=True)
+        entries = probe.get(key, [])
+        if not any("promoted" in str(e.get("origin", "")).lower() for e in entries):
+            continue
         data = load_registry(root, fname)
         entries = data.get(key, [])
         promoted = [e for e in entries if "promoted" in str(e.get("origin", "")).lower()]
-        if not promoted:
-            continue
         if grown is None:
             grown = load_grown(root)
         have = {(g.get("id"), g.get("name")) for g in grown.get(key, [])}
@@ -217,11 +219,11 @@ def load_corpus(root: Path, include_dormant: bool = False):
     # Any registry failure propagates. Dissonance computed from a partial
     # corpus could authorize destructive, duplicate growth.
     migrate_legacy_promotions(root)
-    grown = load_grown(root)
+    grown = load_grown(root, readonly=True)
     corpus = []
     for kind, fname, key in [("modality", "modalities.json", "modalities"),
                              ("sense", "senses.json", "senses")]:
-        data = load_registry(root, fname)
+        data = load_registry(root, fname, readonly=True)
         for f in list(data.get(key, [])) + list(grown.get(key, [])):   # base + per-user promotions
             if not include_dormant and f.get("status") == "dormant":
                 continue        # hibernated: out of the working set, retrievable on relevance
@@ -628,9 +630,9 @@ _GENERIC_FACULTY_TOKENS = _fold_tokens(
     "faculty fused when both once")
 
 
-def dormant_pool(root: Path):
+def dormant_pool(root: Path, *, grown: dict = None):
     """[(kind, entry)] of hibernated faculties — definitions intact in grown.json."""
-    grown = load_grown(root)
+    grown = grown if grown is not None else load_grown(root, readonly=True)
     out = []
     for key, kind in (("senses", "sense"), ("modalities", "modality")):
         for f in grown.get(key, []):
@@ -640,14 +642,14 @@ def dormant_pool(root: Path):
 
 
 def retrieve_dormant(root: Path, text: str, context: str = "", k: int = None,
-                     floor: int = None):
+                     floor: int = None, *, grown: dict = None):
     """Relevance-match the dormant pool against a turn's content.
 
     Scoring mirrors how rings are recalled: folded-token overlap, with the
     faculty's distinctive vocabulary (name words + seed terms) counting double
     and at least one distinctive hit REQUIRED — generic template words alone
     never wake anything. Returns [(kind, faculty, score)] best-first, top-k."""
-    pool = dormant_pool(root)
+    pool = dormant_pool(root, grown=grown)
     if not pool:
         return []
     k = k or WAKE_TOPK

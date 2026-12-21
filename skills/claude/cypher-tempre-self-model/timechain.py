@@ -106,9 +106,14 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_CANONICAL_ENCODE = json.JSONEncoder(
+    sort_keys=True, separators=(",", ":"), ensure_ascii=False
+).encode
+
+
 def canonical(obj) -> bytes:
     """Deterministic JSON for hashing: sorted keys, no whitespace, UTF-8."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return _CANONICAL_ENCODE(obj).encode("utf-8")
 
 
 def compute_ring_hash(ring: dict) -> str:
@@ -224,6 +229,22 @@ class Timechain:
         # scans over large chains prefer iter_rings() (streaming) or the tail
         # readers; load() materializes every ring at once.
         return list(self.iter_rings())
+
+    def first_ring(self):
+        """Return Ring 0 (genesis) in O(1) by reading only the first non-empty line."""
+        if not self.rings_path.exists():
+            return None
+        for _, line, encoding_error in _utf8_physical_lines(self.rings_path):
+            if encoding_error is not None:
+                raise encoding_error
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                return json.loads(line)
+            except Exception:
+                return None
+        return None
 
     def tail_rings(self, k: int) -> list:
         """Return the last k rings in chain order, reading only the file TAIL — O(k),
@@ -708,6 +729,154 @@ class Timechain:
             return (ok, report or ["empty chain"])
         if ok:
             report.append(f"verified {count} rings -> chain intact, all hashes link, blockspace consistent")
+        return ok, report
+
+    def _verify_and_capture(self):
+        """Full verify() that also captures the parsed rings list and a SHA-256
+        byte-prefix receipt of rings.jsonl + checkpoints.jsonl, eliminating
+        redundant full-chain reads/re-hashing within a single turn."""
+        ck_ok, checkpoints, ck_report = self._validated_checkpoints()
+        report = list(ck_report)
+        ok = ck_ok
+        checkpoint_by_index = {c["index"]: c for c in checkpoints}
+        seen_checkpoints = set()
+        ck_path = self._ckpt_path()
+        ck_bytes = ck_path.read_bytes() if ck_path.exists() else None
+        if not self.rings_path.exists():
+            if not ck_ok:
+                return False, report, [], None
+            if checkpoints:
+                return False, report + ["checkpoint ledger exists but the ring chain is missing -> TAMPERED"], [], None
+            return True, ["empty chain"], [], None
+        raw_all = self.rings_path.read_bytes()
+        rings = []
+        prev_hash = GENESIS_PREV
+        i = 0
+        count = 0
+        for line_no, raw_line in enumerate(raw_all.splitlines(keepends=True), 1):
+            try:
+                text = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                return False, report + [str(_encoding_error(self.rings_path, line_no, exc))], [], None
+            line = text.strip()
+            if not line:
+                continue
+            try:
+                ring = json.loads(line)
+            except Exception as exc:
+                ok = False
+                report.append(f"ring {i}: unreadable/torn line -> TAMPERED ({exc})")
+                i += 1
+                continue
+            rings.append(ring)
+            if ring.get("index") != i:
+                ok = False
+                report.append(f"ring {i}: index mismatch (got {ring.get('index')})")
+            if ring.get("prev_hash") != prev_hash:
+                ok = False
+                report.append(f"ring {i}: prev_hash broken (expected {prev_hash[:12]}..)")
+            recomputed = compute_ring_hash(ring)
+            if recomputed != ring.get("ring_hash"):
+                ok = False
+                report.append(f"ring {i}: ring_hash mismatch -> TAMPERED "
+                              f"(stored {str(ring.get('ring_hash'))[:12]}.., recomputed {recomputed[:12]}..)")
+            checkpoint = checkpoint_by_index.get(i)
+            if checkpoint is not None:
+                seen_checkpoints.add(i)
+                if ring.get("ring_hash") != checkpoint.get("ring_hash"):
+                    ok = False
+                    report.append(f"ring {i}: hash != checkpoint -> FORWARD REWRITE/TAMPERED")
+            diff = ring.get("difficulty", 0)
+            if diff and not str(ring.get("ring_hash", "")).startswith("0" * diff):
+                ok = False
+                report.append(f"ring {i}: does not meet stated difficulty {diff}")
+            for ref in ring.get("blockspace_refs", []):
+                h = ref.get("hash")
+                if not self.blockspace.has(h):
+                    ok = False
+                    report.append(f"ring {i}: blockspace blob {str(h)[:12]}.. missing ({ref.get('role')})")
+                elif not self.blockspace.verify_blob(h):
+                    ok = False
+                    report.append(f"ring {i}: blockspace blob {str(h)[:12]}.. corrupted ({ref.get('role')})")
+            prev_hash = ring.get("ring_hash")
+            i += 1
+            count += 1
+        missing_checkpoints = sorted(set(checkpoint_by_index) - seen_checkpoints)
+        for idx in missing_checkpoints:
+            ok = False
+            report.append(f"checkpoint {idx}: pinned ring is missing from the chain -> TAMPERED")
+        if count == 0:
+            return (ok, report or ["empty chain"], rings, None)
+        receipt = None
+        if ok:
+            report.append(f"verified {count} rings -> chain intact, all hashes link, blockspace consistent")
+            receipt = {
+                "size": len(raw_all),
+                "sha256": sha256_hex(raw_all),
+                "next_index": i,
+                "prev_hash": prev_hash,
+                "checkpoints_bytes": ck_bytes,
+            }
+        return ok, report, rings, receipt
+
+    def _verify_from_receipt(self, receipt):
+        """Verify rings appended after a freshly verified in-process byte-prefix
+        receipt. Checks exact SHA-256 equality of the entire verified prefix and
+        checkpoints file, falling back to full verify() if even one bit differs."""
+        if not receipt or not self.rings_path.exists():
+            return self.verify()
+        ck_path = self._ckpt_path()
+        ck_bytes = ck_path.read_bytes() if ck_path.exists() else None
+        if ck_bytes != receipt.get("checkpoints_bytes"):
+            return self.verify()
+        raw_all = self.rings_path.read_bytes()
+        prefix_size = int(receipt["size"])
+        if len(raw_all) < prefix_size or sha256_hex(raw_all[:prefix_size]) != receipt["sha256"]:
+            return self.verify()
+        tail_bytes = raw_all[prefix_size:]
+        if not tail_bytes:
+            return True, [f"verified {receipt['next_index']} rings -> chain intact"]
+        prev_hash = receipt["prev_hash"]
+        i = int(receipt["next_index"])
+        ok, report = True, []
+        for offset, raw_line in enumerate(tail_bytes.splitlines(keepends=True), 1):
+            try:
+                text = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                return False, [str(_encoding_error(self.rings_path, i + offset, exc))]
+            line = text.strip()
+            if not line:
+                continue
+            try:
+                ring = json.loads(line)
+            except Exception as exc:
+                return False, [f"ring {i}: unreadable/torn line -> TAMPERED ({exc})"]
+            if ring.get("index") != i:
+                ok = False
+                report.append(f"ring {i}: index mismatch (got {ring.get('index')})")
+            if ring.get("prev_hash") != prev_hash:
+                ok = False
+                report.append(f"ring {i}: prev_hash broken (expected {prev_hash[:12]}..)")
+            recomputed = compute_ring_hash(ring)
+            if recomputed != ring.get("ring_hash"):
+                ok = False
+                report.append(f"ring {i}: ring_hash mismatch -> TAMPERED")
+            diff = ring.get("difficulty", 0)
+            if diff and not str(ring.get("ring_hash", "")).startswith("0" * diff):
+                ok = False
+                report.append(f"ring {i}: does not meet stated difficulty {diff}")
+            for ref in ring.get("blockspace_refs", []):
+                h = ref.get("hash")
+                if not self.blockspace.has(h):
+                    ok = False
+                    report.append(f"ring {i}: blockspace blob {str(h)[:12]}.. missing ({ref.get('role')})")
+                elif not self.blockspace.verify_blob(h):
+                    ok = False
+                    report.append(f"ring {i}: blockspace blob {str(h)[:12]}.. corrupted ({ref.get('role')})")
+            prev_hash = ring.get("ring_hash")
+            i += 1
+        if ok:
+            report.append(f"verified {i} rings -> chain intact, all hashes link, blockspace consistent")
         return ok, report
 
 

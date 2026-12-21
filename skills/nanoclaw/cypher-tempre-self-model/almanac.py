@@ -116,10 +116,13 @@ _PATTERNS = [
 ]
 
 
+_ANY_PATTERN = re.compile("|".join(f"(?:{rx.pattern})" for rx, _ in _PATTERNS), re.I)
+
+
 def resolve(expr, asked_on):
     """One relative expression -> ('YYYY-MM-DD', 'YYYY-MM-DD') | None."""
     anchor = parse_stamp(asked_on)
-    if anchor is None or not expr:
+    if anchor is None or not expr or not _ANY_PATTERN.search(expr):
         return None
     for rx, fn in _PATTERNS:
         m = rx.search(expr)
@@ -141,7 +144,7 @@ def find_in_text(text, asked_on):
     a limit, not a target window — skipped (a known false positive:
     'airlines I flew before today' must not collapse to the asking day)."""
     anchor = parse_stamp(asked_on)
-    if anchor is None or not text:
+    if anchor is None or not text or not _ANY_PATTERN.search(text):
         return []
     found, seen = [], set()
     for rx, fn in _PATTERNS:
