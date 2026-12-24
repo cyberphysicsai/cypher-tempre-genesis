@@ -16,8 +16,8 @@ description: >-
 permissions:
   - "file_read — the agent's own chain rings, registries, blockspace, and learner/policy/telemetry state"
   - "file_write — append-only chain rings and blockspace blobs, registries, and per-user learner state (never deletes; history is immutable)"
-  - "env — reads CT_TELEMETRY, auto-sprout, dormancy, and dashboard dev-unlock toggles only"
-  - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider is explicitly selected (--provider st|openai|voyage)"
+  - "env — reads CT_TELEMETRY, CT_PRETOOL_*, auto-sprout, dormancy, and dashboard dev-unlock toggles only"
+  - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider (--provider st|openai|voyage) or optional fresh-frame pre-tool reviewer (CT_PRETOOL_MODEL / CT_PRETOOL_PROVIDER) is explicitly configured"
   - "shell — the optional Codex hook installer (install_codex_hooks.py) and the *.sh loop hooks invoke /bin/bash to run the per-turn loop and chain an existing notify program; the Python engine itself spawns no processes"
 ---
 
@@ -173,8 +173,21 @@ makes it mandatory by construction (all fail-open; they never break a session):
 
 - **SessionStart** primes the session so you wear the self-model from turn 0, even before
   you open this file (verify result, head index, the loop, the covenant, the subagent rule).
-- **UserPromptSubmit** records the chain head at turn start, so the harness can tell whether
-  *this* turn actually sealed anything.
+- **UserPromptSubmit** records the chain head and original user request at turn start, so
+  the harness can enforce sealing at Stop and supply the clean user prompt to pre-tool checks.
+- **PreToolUse / before_tool_call (v3.31.0)** runs the **Pre-Tool PoQ Gate + Independent
+  Fresh-Frame Covenant Check** (`pretool.py` / `pre_tool_hook.sh`) *before* a tool executes.
+  Pure read-only and self-model commands bypass deterministically in `< 1 ms`. Mutating,
+  script-executing, or external tool calls are paired with a bounded, path-safe read-only
+  preview of referenced local scripts or Makefile targets — plus any matching Cambium-grown
+  alignment faculties and executable risk signals (`<active_alignment_faculties>`) — and
+  audited in a stateless, zero-history fresh frame against the Block 0 Genesis covenant
+  (`love`). Actions scoring below the raise-only `pretool.covenant_floor` (default `180`) or
+  requiring explicit confirmation (`ask_user`) are **blocked before execution**, sealed as a
+  covenant-clean `pretool-refusal` ring, and (when `auto-sprout` is ON) fed into Cambium so
+  the Timechain grows persistent alignment senses/modalities on the fly. Without a configured
+  reviewer model (`CT_PRETOOL_MODEL`), the gate stays 100% offline and emits concise local
+  covenant advisories on high-impact calls.
 - **Stop / SubagentStop** *block the turn from ending until a ring is sealed.* If you try to
   finish without sealing, you are nudged to run `recall.py turn`; nudging is **bounded**
   (after a few attempts it fails open and records an `adherence_violation`) so a turn that
@@ -267,9 +280,11 @@ This is a **persistent memory system**, so be deliberate about what enters it:
   committing it verbatim, or suggest the user pause for that exchange.
 - **Nothing leaves the machine by default.** The engine is stdlib-only and the default
   embedder is local (`hashing`). The **optional** OpenAI / Voyage / sentence-transformers
-  embedders (OFF by default; need a key or extra library) transmit the embedded text — which
-  may include memory chunks or source excerpts — to that third party. Keep the local embedder
-  unless the user has accepted that transmission.
+  embedders (OFF by default; need a key or extra library) and the **optional** fresh-frame
+  pre-tool reviewer (`CT_PRETOOL_MODEL` / `CT_PRETOOL_PROVIDER`, OFF by default) transmit
+  only the text explicitly submitted to them (memory chunks for embedding, or the redacted
+  proposed tool call + bounded local script preview for pre-tool gating). Keep both
+  unset unless the user has accepted that transmission.
 
 ## Canonical UTF-8 storage and explicit legacy recovery (v3.30.05)
 
@@ -1158,6 +1173,7 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 |------|---------------------------|
 | `timechain.py` | roots/rings — ledger, blockspace, sealing, verification |
 | `poq.py` | the conscience — six-dimension audit gate |
+| `pretool.py` | pre-execution conscience — two-stage Pre-Tool PoQ Gate + Independent Fresh-Frame Covenant Check (`< 1 ms` read-only bypass, local script/Makefile inspection, `pretool-refusal` ring sealing) |
 | `cambium.py` | growth — sprout/fuse/promote faculties |
 | `modality_ops.py` | frames→mechanisms — executable faculty ops (e.g. Richness Scoring → a depth score); the shared depth metric behind PoQ's under-effort signal and the audit depth governor |
 | `audit.py` | exhaustive-review governor — review-coverage + depth ledger over an ingested Continuum chain (open/next/record/progress/validate/report) |
@@ -1183,8 +1199,9 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 | `dormancy.py` | rest — manually pause/resume the loop for simple tasks (the chain stays intact) |
 | `registry_store.py` | registry integrity — strict UTF-8, semantic JSON, and structural validation shared by readers and mutation preflight |
 | `encoding_recovery.py` | storage recovery — read-only inspection, backup-first cp1252 conversion or blockspace registry restore, and separate reviewed re-anchoring |
-| `enforce.py` | adherence spine — the brain behind the hooks; makes the per-turn loop non-bypassable (fail-open, dormancy-aware, bounded) |
-| `*_hook.sh` | Claude Code hooks — SessionStart / UserPromptSubmit / Stop / SubagentStop wrappers that wire enforcement into the harness |
+| `ct_mcp.py` | warm stdio MCP server & NDJSON pipe worker — zero-dep in-process cache over the full engine (including `ct_pretool_check`) |
+| `enforce.py` | adherence spine — the brain behind the hooks; makes the per-turn loop and Pre-Tool PoQ Gate non-bypassable (fail-open, dormancy-aware, bounded) |
+| `*_hook.sh` | lifecycle hooks — SessionStart / UserPromptSubmit / PreToolUse (`pre_tool_hook.sh`) / Stop / SubagentStop wrappers that wire enforcement into the harness |
 | `agents/cypher-tempre-agent.md` | a subagent definition that wears the skill (runs the loop, seals before returning) |
 | `registry/modalities.json` | branches — 21 executable reasoning modalities |
 | `registry/senses.json` | leaves — 21 executable perceptual senses (plus per-user growth) |
@@ -1195,11 +1212,12 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 ```
 timechain.py   init | seal | verify | log | show <id> | stat
 poq.py         audit "<thought>" | seal "<thought>"   (+ --coherence/--relevance/… 0-255)
+pretool.py     check --tool <name> (--command "<cmd>" | --input-json '{...}') [--prompt "..."] [--cwd <dir>] [--json] | status [--json]
 cambium.py     sense "<input>" | grow "<input>" | auto-sprout status|on|off | emergent
 chronosynaptic.py  think "<query>" [--seal] | collapse-notes notes.json [--seal]
 continuum.py       open | ingest | walk | resume | validate   (long-horizon tasks; --changed-only; redaction)
 task.py            attach | complete | inspect                 (link separate task chains into identity; pass project root, not chain/)
-recall.py          turn | index | fetch | seal | label | grep | retrieve | gather | track | endpoints | evidence | answer | verify-source
+recall.py          turn | brief | index | fetch | seal | label | grep | retrieve | gather | track | endpoints | evidence | answer | verify-source
                    (turn = the whole loop in one call: verify -> screen -> recall -> seal, always leaves a ring)
 almanac.py         resolve "<text>" --asked-on "<stamp>" | between <a> <b>   (deixis -> date windows)
 embed.py           sim | vec                                   (embeddings: hashing default | st|openai|voyage)
@@ -1207,7 +1225,8 @@ consensus.py       init | attest | verify                       (quorum tamper-p
 immune.py          screen | scan | lockdown | rollback | status (detect/heal compromise; molt scars)
 hippocampus.py     build | update | search | status              (sub-linear recall index; recall retrieve --index uses it)
 telemetry.py       stats | tail | adherence | digest | verify | emit   (the loop's training signal; adherence = is the skill being worn?; CT_TELEMETRY=off disables)
-enforce.py         mark | stop-check | subagent-check | session-start | status [--json|--line]   (hook brain + read-only troubleshooting; fail-open; CT_ENFORCE_ROOT / CT_ENFORCE_MAX_NUDGES)
+enforce.py         mark | user-prompt | pre-tool | stop-check | subagent-check | session-start | session-end | status [--json|--line]   (hook brain + read-only troubleshooting; fail-open; CT_ENFORCE_ROOT / CT_ENFORCE_MAX_NUDGES / CT_PRETOOL_*)
+ct_mcp.py          [--worker] [--root <dir>]                    (warm stdio MCP server / NDJSON pipe worker)
 bench.py           probes | run [--embed] [--seal] [--after N]    (notarized retrieval baselines; suppresses telemetry)
 policy.py          show                                            (covenant tolerances; registry/policy.json overrides)
 learner.py         train [--adopt] | rollback | appetite | calibrate-poq | status   (the decisions learner)

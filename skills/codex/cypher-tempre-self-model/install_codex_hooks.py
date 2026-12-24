@@ -23,10 +23,11 @@ from pathlib import Path
 from typing import Any
 
 
-EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "SubagentStop")
+EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "Stop", "SubagentStop")
 SCRIPT_NAMES = {
     "SessionStart": "session_start_hook.sh",
     "UserPromptSubmit": "loop_hook.sh",
+    "PreToolUse": "pre_tool_hook.sh",
     "Stop": "stop_hook.sh",
     "SubagentStop": "subagent_stop_hook.sh",
 }
@@ -47,6 +48,9 @@ def hook_group(event: str, skill_dir: Path) -> dict[str, Any]:
         return {"matcher": "startup|resume|clear|compact", "hooks": [hook]}
     if event == "UserPromptSubmit":
         hook["statusMessage"] = "Marking Cypher Tempre turn"
+        return {"hooks": [hook]}
+    if event == "PreToolUse":
+        hook["statusMessage"] = "Checking Cypher Tempre pre-tool PoQ gate"
         return {"hooks": [hook]}
     if event == "Stop":
         hook["statusMessage"] = "Checking Cypher Tempre seal"

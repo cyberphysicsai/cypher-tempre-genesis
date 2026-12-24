@@ -39,3 +39,7 @@ jobs:
         run: python tests/test_registry_integrity.py
       - name: Run Smol LM strict-gateway suite
         run: python tests/test_smol_lm.py
+      - name: Run lossless fast-path and bundle parity suite
+        run: python tests/test_fast_path.py
+      - name: Run pre-tool PoQ gate and fresh-frame suite
+        run: python tests/test_pretool.py

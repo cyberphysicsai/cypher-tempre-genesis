@@ -41,6 +41,8 @@ RUNTIME_SOURCE_ALLOWLIST=(
   cypher-tempre-self-model/registry_store.py
   cypher-tempre-self-model/_accel.py
   cypher-tempre-self-model/ct_mcp.py
+  cypher-tempre-self-model/pretool.py
+  cypher-tempre-self-model/pre_tool_hook.sh
 )
 if [[ "$MODE" == "--all" ]]; then
   for r in claude codex hermes nanoclaw openclaw; do

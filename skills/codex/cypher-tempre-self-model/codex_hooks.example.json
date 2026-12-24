@@ -25,6 +25,18 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash \"__SKILL_DIR__/pre_tool_hook.sh\"",
+            "timeout": 30,
+            "statusMessage": "Checking Cypher Tempre pre-tool PoQ gate"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

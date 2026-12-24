@@ -143,7 +143,7 @@ def test_first_ring_and_brief():
         )
         payload = json.loads(proc.stdout)
         check("recall.py brief --json: verify ok", payload["verify"]["ok"] is True)
-        check("recall.py brief --json: Ring 0 covenant present", "loving" in payload["covenant"])
+        check("recall.py brief --json: Ring 0 covenant present", payload["covenant"] == ["love"])
         check("recall.py brief --json: immune admitted", payload["immune"]["blocked"] is False)
         check("recall.py brief --json: exact match routes REPLAY and auto-fetches antecedent",
               payload["route"]["decision"] == "REPLAY" and len(payload["fetched"]) == 1,
@@ -439,22 +439,31 @@ def test_ct_mcp_and_worker():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def test_bundle_py_parity_and_untouched_skill_md():
+def test_bundle_py_parity_and_skill_md():
     py_files = [
         "_accel.py", "almanac.py", "audit.py", "calibrators.py", "cambium.py",
         "ct_mcp.py", "dormancy.py", "embed.py", "enforce.py", "guard.py",
-        "hippocampus.py", "immune.py", "policy.py", "poq.py", "recall.py",
-        "recall_cli.py", "registry_store.py", "replay.py", "router.py",
-        "telemetry.py", "timechain.py",
+        "hippocampus.py", "immune.py", "policy.py", "poq.py", "pretool.py",
+        "recall.py", "recall_cli.py", "registry_store.py", "replay.py",
+        "router.py", "telemetry.py", "timechain.py",
     ]
     for f in py_files:
         ref_bytes = (SKILL / f).read_bytes()
         ok = all((b / f).exists() and (b / f).read_bytes() == ref_bytes for b in BUNDLES[1:])
         check(f"bundle parity: {f} identical across all 5 bundles", ok)
-    for b in BUNDLES:
-        rel = b.relative_to(REPO) / "SKILL.md"
-        main_bytes = subprocess.check_output(["git", "-C", str(REPO), "show", f"main:{rel}"])
-        check(f"{b.parent.name}: SKILL.md byte-identical to main", (b / "SKILL.md").read_bytes() == main_bytes)
+    hook_ref = (SKILL / "pre_tool_hook.sh").read_bytes()
+    check("bundle parity: pre_tool_hook.sh identical across all 5 bundles",
+          all((b / "pre_tool_hook.sh").exists() and (b / "pre_tool_hook.sh").read_bytes() == hook_ref for b in BUNDLES[1:]))
+    ref_skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    for b in BUNDLES[1:]:
+        name = b.parent.name
+        text = (b / "SKILL.md").read_text(encoding="utf-8")
+        if name == "codex":
+            # Codex differs strictly by its one documented shell-permission frontmatter line.
+            stripped = "\n".join(ln for ln in text.splitlines() if not ln.startswith('  - "shell —')) + "\n"
+            check("codex: SKILL.md matches canonical aside from shell permission line", stripped == ref_skill)
+        else:
+            check(f"{name}: SKILL.md byte-identical to canonical claude bundle", text == ref_skill)
 
 
 def test_hippocampus_json_fallback_without_sqlite():
@@ -500,7 +509,7 @@ def main():
     test_hook_prebrief_and_deferred_maintenance()
     test_compound_verbs_audit_step_and_answer_seal_turn()
     test_ct_mcp_and_worker()
-    test_bundle_py_parity_and_untouched_skill_md()
+    test_bundle_py_parity_and_skill_md()
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
     if failed:

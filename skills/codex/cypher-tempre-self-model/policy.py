@@ -102,6 +102,17 @@ DEFAULT_POLICY = {
         "min_events": 30,
         "max_chain_depth": 3,
     },
+    # Pre-Tool PoQ Gate (v3.31.0): evaluates side-effecting tool calls in an
+    # independent fresh frame before execution. `covenant_floor` is strictly
+    # raise-only (mirroring values.covenant_floor) — no edit may loosen it.
+    "pretool": {
+        "enabled": True,
+        "covenant_floor": 180,
+        "ask_user_ceiling": 209,
+        "timeout_sec": 15,
+        "fail_mode": "open",
+        "seal_refusals": True,
+    },
 }
 
 
@@ -122,7 +133,8 @@ def _deep_merge(base, override):
 
 def load_policy(registry_root=None):
     """Effective policy: defaults <- registry/policy.json, with the covenant guard
-    applied (values floors may only rise above the defaults, never sink)."""
+    applied (values floors and pretool.covenant_floor may only rise above the
+    defaults, never sink)."""
     p = _policy_path(registry_root)
     user = {}
     if p.exists():
@@ -134,6 +146,9 @@ def load_policy(registry_root=None):
     for floor in ("covenant_floor", "consistency_floor"):
         policy["values"][floor] = max(DEFAULT_POLICY["values"][floor],
                                       int(policy["values"].get(floor, 0)))
+    pt = policy.setdefault("pretool", dict(DEFAULT_POLICY["pretool"]))
+    pt["covenant_floor"] = max(DEFAULT_POLICY["pretool"]["covenant_floor"],
+                               int(pt.get("covenant_floor", 0) or 0))
     return policy
 
 
@@ -148,6 +163,11 @@ def save_policy(policy, registry_root=None):
     for floor in ("covenant_floor", "consistency_floor"):
         vals[floor] = max(DEFAULT_POLICY["values"][floor], int(vals.get(floor, 0) or 0))
     out["values"] = vals
+    if isinstance(out.get("pretool"), dict):
+        pt = dict(out["pretool"])
+        pt["covenant_floor"] = max(DEFAULT_POLICY["pretool"]["covenant_floor"],
+                                   int(pt.get("covenant_floor", 0) or 0))
+        out["pretool"] = pt
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     return p

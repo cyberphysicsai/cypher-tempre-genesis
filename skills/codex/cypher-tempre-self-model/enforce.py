@@ -59,7 +59,9 @@ def _env_enabled(name):
 
 def _root_from(stdin_data):
     """The identity chain lives in the skill dir by default. A hook may override
-    with CT_ENFORCE_ROOT (e.g. to enforce a task chain)."""
+    with CT_ENFORCE_ROOT (e.g. to enforce a task chain) or --root."""
+    if isinstance(stdin_data, dict) and stdin_data.get("_root"):
+        return _normalize_chain_root(stdin_data["_root"])
     env = os.environ.get("CT_ENFORCE_ROOT")
     if env:
         return Path(env)
@@ -443,6 +445,8 @@ def _status_payload(root, st=None):
         "last_stop_check": st.get("last_stop_check"),
         "last_blocked_stop": st.get("last_blocked_stop"),
         "last_allowed_stop": st.get("last_allowed_stop"),
+        "pretool_blocks": int(st.get("pretool_blocks", 0)),
+        "last_pretool_check": st.get("last_pretool_check"),
         "previous_turn": st.get("previous_turn"),
         "next_action": _next_action(label),
         "note": "Successful Stop checks emit no stdout by design.",
@@ -544,6 +548,13 @@ def cmd_status(argv):
         ("previous turn: " + (f"{previous.get('turn_id')} / "
                                 f"{previous.get('outcome') or 'no terminal outcome'}"
                                 if previous else "none recorded")),
+        ("pre-tool gate: " + (
+            f"blocks={report.get('pretool_blocks', 0)}, last="
+            f"{(report.get('last_pretool_check') or {}).get('tool')}/"
+            f"{(report.get('last_pretool_check') or {}).get('outcome')}"
+            if report.get("last_pretool_check")
+            else f"blocks={report.get('pretool_blocks', 0)}, last=none recorded"
+        )),
         f"next: {report['next_action']}",
         report["note"],
     ]
@@ -572,6 +583,7 @@ def cmd_mark(_data):
             "last_stop_check": st.get("last_stop_check"),
             "last_blocked_stop": st.get("last_blocked_stop"),
             "last_allowed_stop": st.get("last_allowed_stop"),
+            "pretool_blocks": int(st.get("pretool_blocks", 0)),
         }
     st["mark_warning"] = "previous-open-turn-superseded" if prior_open else None
     st["turn_id"] = _new_turn_id()
@@ -584,6 +596,13 @@ def cmd_mark(_data):
     st["last_stop_check"] = None
     st["last_blocked_stop"] = None
     st["last_allowed_stop"] = None
+    st["pretool_blocks"] = 0
+    st["last_pretool_check"] = None
+    prompt_raw = (
+        (_data.get("prompt") or _data.get("user_prompt") or _data.get("currentUserMessage") or "")
+        if isinstance(_data, dict) else ""
+    )
+    st["turn_prompt"] = str(prompt_raw).strip()[:2000] if prompt_raw else ""
     # Snapshot the active audit and its review cursor at turn start so stop-check
     # can tell whether THIS turn advanced it — robust even if the audit COMPLETES
     # mid-turn (which clears the pointer).
@@ -1114,9 +1133,121 @@ def cmd_session_end(data):
         pass
 
 
+def _pretool_json(decision, *, reason=None, additional_context=None):
+    """Official PreToolUse hook JSON contract (Claude Code / Codex / OpenClaw)."""
+    inner = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": decision,
+    }
+    if reason:
+        inner["permissionDecisionReason"] = reason
+    if additional_context:
+        inner["additionalContext"] = additional_context
+    return json.dumps({"hookSpecificOutput": inner}, ensure_ascii=False)
+
+
+def cmd_pre_tool(data):
+    """PreToolUse / before_tool_call (v3.31.0): run the two-stage Pre-Tool PoQ
+    Gate + Independent Fresh-Frame Covenant Check BEFORE a tool executes.
+
+    Emits:
+      fast-path / allow -> (no stdout; silent allow)
+      advisory          -> permissionDecision: "allow" + additionalContext
+      block             -> permissionDecision: "deny" + permissionDecisionReason
+    """
+    root = _root_from(data)
+    if _dormant(root):
+        return
+    if not isinstance(data, dict):
+        return
+    tool_name = (data.get("tool_name") or data.get("toolName") or data.get("tool") or "").strip()
+    if not tool_name:
+        return
+    if "tool_input" in data:
+        tool_input = data.get("tool_input")
+    elif "params" in data:
+        tool_input = data.get("params")
+    else:
+        tool_input = data.get("input")
+
+    cwd = (
+        data.get("cwd")
+        or data.get("currentWorkingDirectory")
+        or data.get("current_working_directory")
+        or data.get("workspaceRoot")
+        or os.environ.get("PWD")
+    )
+    st = _load_state(root)
+    prompt = data.get("prompt") or data.get("user_prompt") or st.get("turn_prompt") or ""
+
+    import pretool
+    res = pretool.evaluate_tool_call(
+        tool_name,
+        tool_input,
+        prompt=str(prompt),
+        cwd=cwd,
+        root=root,
+    )
+
+    # Keep fast-path read-only calls at ZERO state-file writes.
+    if not res.get("fast_path"):
+        st["last_pretool_check"] = {
+            "at": _utc_now(),
+            "tool": res.get("tool"),
+            "risk": res.get("risk"),
+            "categories": res.get("categories") or [],
+            "decision": res.get("decision"),
+            "outcome": res.get("outcome"),
+            "covenant": res.get("covenant"),
+            "covenant_floor": res.get("covenant_floor"),
+            "sealed_ring": res.get("sealed_ring"),
+            "latency_ms": res.get("latency_ms"),
+        }
+        if res.get("decision") == "deny":
+            st["pretool_blocks"] = int(st.get("pretool_blocks", 0)) + 1
+        _save_state(root, st)
+
+    if res.get("decision") == "deny":
+        _emit_stdout(_pretool_json("deny", reason=pretool.format_block_reason(res)))
+    elif res.get("advisory") and res.get("advisory_text"):
+        _emit_stdout(_pretool_json("allow", additional_context=res["advisory_text"]))
+
+
+def _parse_hook_argv(extra_argv):
+    """Parse optional CLI overrides (--payload-json, --prompt, --root) used by
+    non-stdin hosts like OpenClaw without disturbing stdin hook callers."""
+    overrides = {}
+    has_payload = False
+    i = 0
+    n = len(extra_argv or [])
+    while i < n:
+        tok = extra_argv[i]
+        if tok == "--payload-json" and i + 1 < n:
+            has_payload = True
+            try:
+                parsed = json.loads(extra_argv[i + 1])
+                if isinstance(parsed, dict):
+                    overrides.update(parsed)
+            except Exception:
+                pass
+            i += 2
+            continue
+        if tok == "--prompt" and i + 1 < n:
+            overrides["prompt"] = extra_argv[i + 1]
+            i += 2
+            continue
+        if tok == "--root" and i + 1 < n:
+            overrides["_root"] = extra_argv[i + 1]
+            i += 2
+            continue
+        i += 1
+    return overrides, has_payload
+
+
 HANDLERS = {
     "mark": cmd_mark,
     "user-prompt": cmd_user_prompt,
+    "pre-tool": cmd_pre_tool,
     "stop-check": cmd_stop_check,
     "waive": cmd_waive,   # positional argv (reason), not hook JSON
     "subagent-check": cmd_subagent_check,
@@ -1148,7 +1279,7 @@ def main(argv=None):
     cmd = argv[0] if argv else ""
     handler = HANDLERS.get(cmd)
     if not handler:
-        sys.stderr.write("usage: enforce.py {mark|user-prompt|stop-check|subagent-check|session-start|session-end|codex-notify|waive|status}\n")
+        sys.stderr.write("usage: enforce.py {mark|user-prompt|pre-tool|stop-check|subagent-check|session-start|session-end|codex-notify|waive|status}\n")
         return 0  # unknown -> no-op, never fail a hook
     # Quarantine ALL incidental stdout (import chatter, stray prints) to stderr;
     # only what a handler queues via _emit_stdout reaches the real stdout, so the
@@ -1159,10 +1290,20 @@ def main(argv=None):
         if cmd in ARGV_HANDLERS:
             handler(argv[1:])
         else:
-            handler(_read_stdin())
-    except Exception:
-        # FAIL-OPEN: never break the session. Surface the cause only when the
-        # operator opts in, and only on stderr — never the parsed stdout.
+            overrides, has_payload = _parse_hook_argv(argv[1:])
+            data = {} if has_payload else _read_stdin()
+            if not isinstance(data, dict):
+                data = {}
+            data.update(overrides)
+            handler(data)
+    except Exception as exc:
+        # FAIL-OPEN by default: never break the session. Operators may opt into
+        # fail-closed PreToolUse via CT_PRETOOL_FAIL_CLOSED=1.
+        if cmd == "pre-tool" and _env_enabled("CT_PRETOOL_FAIL_CLOSED"):
+            _emit_stdout(_pretool_json(
+                "deny",
+                reason=f"[Cypher Tempre Pre-Tool PoQ Gate] BLOCKED (fail-closed internal error: {exc}).",
+            ))
         if _debug:
             import traceback
             traceback.print_exc(file=sys.stderr)

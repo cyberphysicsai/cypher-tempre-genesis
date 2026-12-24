@@ -219,6 +219,26 @@ function enforcementBaseline(chainRoot) {
   }
 }
 
+function parsePreToolDecision(stdout) {
+  const text = String(stdout || "").trim();
+  if (!text) {
+    return { deny: false, reason: "" };
+  }
+  try {
+    const parsed = JSON.parse(text);
+    const out = parsed?.hookSpecificOutput;
+    if (out && out.permissionDecision === "deny") {
+      return {
+        deny: true,
+        reason: String(out.permissionDecisionReason || "Blocked by Cypher Tempre Pre-Tool PoQ Gate."),
+      };
+    }
+  } catch {
+    // Ignore non-JSON output on fail-open path.
+  }
+  return { deny: false, reason: "" };
+}
+
 function register(api) {
   api.on(
     "session_start",
@@ -239,8 +259,10 @@ function register(api) {
     async (event, hookCtx) => {
       const ctx = commandContext(event, api);
       const key = turnKey(event, hookCtx);
+      const promptText = String(event?.currentUserMessage ?? event?.prompt ?? "").trim();
       if (!key || !markedRuns.has(key)) {
-        const result = await runEnforce(ctx, "mark");
+        const markArgs = promptText ? ["mark", "--prompt", promptText.slice(0, 2000)] : ["mark"];
+        const result = await runPython(ctx, "enforce.py", markArgs);
         if (result.ok && key) {
           markedRuns.add(key);
         } else if (!result.ok && result.stderr) {
@@ -255,6 +277,40 @@ function register(api) {
       return {
         appendSystemContext: reminder(ctx, await isDormant(ctx)),
       };
+    },
+    { priority: 100, timeoutMs: 30000 },
+  );
+
+  api.on(
+    "before_tool_call",
+    async (event, hookCtx) => {
+      const ctx = commandContext(event, api);
+      if (isDormant(ctx)) {
+        return { block: false };
+      }
+      const toolName = String(event?.toolName ?? event?.tool_name ?? "").trim();
+      if (!toolName) {
+        return { block: false };
+      }
+      const payload = {
+        tool_name: toolName,
+        tool_input: event?.params ?? event?.tool_input ?? {},
+        cwd: event?.cwd || hookCtx?.workspaceDir || process.cwd(),
+      };
+      const result = await runPython(ctx, "enforce.py", [
+        "pre-tool",
+        "--payload-json",
+        JSON.stringify(payload),
+      ]);
+      if (!result.ok && result.stderr) {
+        api.logger?.warn?.(`[cypher-tempre] pre-tool failed open: ${result.stderr}`);
+        return { block: false };
+      }
+      const decision = parsePreToolDecision(result.stdout);
+      if (decision.deny) {
+        return { block: true, blockReason: decision.reason };
+      }
+      return { block: false };
     },
     { priority: 100, timeoutMs: 30000 },
   );

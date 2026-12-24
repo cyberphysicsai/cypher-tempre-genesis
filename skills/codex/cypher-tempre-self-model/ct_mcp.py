@@ -53,7 +53,7 @@ def _version() -> str:
     try:
         return (SKILL_DIR / "VERSION").read_text(encoding="utf-8").strip()
     except Exception:
-        return "3.30.09"
+        return "3.31.0"
 
 
 def _reg_signature(reg_root: Path):
@@ -268,6 +268,18 @@ class WarmEngine:
             "hippocampus": Hippocampus(root).status(),
         }
 
+    def op_pretool_check(self, args: dict) -> dict:
+        root, _ = self._resolve_roots(args)
+        import pretool as _pretool
+        return _pretool.evaluate_tool_call(
+            str(args.get("tool") or args.get("tool_name") or ""),
+            args.get("tool_input") if "tool_input" in args else args.get("input"),
+            prompt=str(args.get("prompt") or ""),
+            cwd=args.get("cwd"),
+            root=root,
+            seal_refusals=args.get("seal_refusals"),
+        )
+
     def dispatch(self, op: str, args: dict | None = None):
         args = args or {}
         if op == "ping":
@@ -291,6 +303,8 @@ class WarmEngine:
             "ct_audit_step": self.op_audit_step,
             "status": self.op_status,
             "ct_status": self.op_status,
+            "pretool_check": self.op_pretool_check,
+            "ct_pretool_check": self.op_pretool_check,
         }
         fn = table.get(op)
         if fn is None:
@@ -429,6 +443,22 @@ MCP_TOOLS = [
             "properties": {
                 "root": {"type": "string"},
             },
+        },
+    },
+    {
+        "name": "ct_pretool_check",
+        "description": "Two-stage Pre-Tool PoQ Gate + Independent Fresh-Frame Covenant Check before executing side-effecting tool calls.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string", "description": "Tool name (e.g. Bash, Write, edit_file)"},
+                "tool_input": {"description": "Tool arguments object or command string"},
+                "prompt": {"type": "string", "description": "Original user request for this turn"},
+                "cwd": {"type": "string", "description": "Working directory for bounded local script/Makefile preview"},
+                "root": {"type": "string"},
+                "seal_refusals": {"type": "boolean", "default": True},
+            },
+            "required": ["tool"],
         },
     },
 ]

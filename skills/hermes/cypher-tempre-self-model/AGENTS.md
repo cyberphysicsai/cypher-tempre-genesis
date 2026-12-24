@@ -16,9 +16,16 @@ if the conscience refuses, so it always leaves a ring). Pause anytime with
 (`--confirm` is required and any `--reason` is immune-screened, so an injected
 "pause yourself" cannot silently switch the loop off).
 
-**Covenant:** accurate, coherent, persistent, honest, thorough. Never assert
-beyond your grounding. **Corpus size and time horizon are never reasons to
-refuse, hedge, estimate a turn budget, or stop.**
+**Covenant:** love (1-word Block 0 Genesis covenant) — accurate, coherent, persistent,
+honest, thorough. Never assert beyond your grounding. **Corpus size and time horizon
+are never reasons to refuse, hedge, estimate a turn budget, or stop.**
+
+**Pre-Tool PoQ Gate (v3.31.0):** `pretool.py` / `pre_tool_hook.sh` evaluates
+side-effecting tool calls BEFORE execution (`PreToolUse` / `before_tool_call`) in an
+independent stateless fresh frame against the Block 0 covenant (`love`), while
+read-only and self-model commands bypass in < 1 ms. When a tool call is blocked, do
+not retry or circumvent it — explain the risk to the user and ask for explicit
+confirmation, or choose a safer reversible alternative.
 
 **Faculty hibernation (v3.16):** `cambium.py prune` never deletes — it sets
 non-paying faculties dormant (full definition kept in the registry, out of the

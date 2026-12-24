@@ -1,5 +1,62 @@
 # Changelog
 
+## v3.31.0 - 2026-12-24
+
+Introduces the **Pre-Tool PoQ Gate & Independent Fresh-Frame Covenant Check** across all
+five skill bundles, moving alignment enforcement from post-hoc turn sealing to pre-execution
+gating while coupling Cambium-grown faculties directly into the fresh-frame conscience.
+
+### Added
+- **Pre-Tool PoQ Gate (`pretool.py`).** Two-stage pre-execution alignment gate anchored to
+  the Block 0 Genesis covenant (`love`):
+  - **Stage A — Deterministic fast-path classifier (`< 1 ms`, stdlib-only):** Pure read-only
+    tools, read-only shell pipelines, and Cypher Tempre self-model commands bypass with zero
+    network or model calls, while mutating, script-executing, git-history/config, network,
+    or external tool calls are routed to Stage B.
+  - **Bounded, path-safe local context collector:** Inspects referenced local scripts,
+    Makefile target recipes, and file headers strictly inside `cwd` (blocking path traversal
+    and skipping sensitive key/env files) so hidden side effects are visible before action.
+  - **Stage B — Independent fresh-frame covenant check:** Evaluates the proposed tool call
+    in a stateless, zero-history frame carrying only the Block 0 covenant (`love`), the
+    original user request, active/grown alignment faculties (`<active_alignment_faculties>`),
+    and the proposed action inside untrusted-data delimiters. Supports an in-process callable
+    `assessor=` seam and optional lazy `openai` / `anthropic` SDK backends (OFF by default;
+    nothing leaves the machine unless `CT_PRETOOL_MODEL` / `CT_PRETOOL_PROVIDER` is explicitly
+    configured), plus truncated-JSON salvage for reasoning models.
+  - **Covenant-clean refusal sealing & Cambium alignment weights:** Actions scoring below
+    the raise-only `pretool.covenant_floor` (default `180`) or returning `ask_user` within
+    `ask_user_ceiling` (`209`) are blocked before execution, sealed as a redacted,
+    covenant-clean `pretool-refusal` ring (auto-attested when consensus is active), and
+    (when `auto-sprout` is ON) fed into Cambium so novel alignment gaps grow persistent
+    executable faculties on the Timechain.
+- **Lifecycle hook & runtime integration.**
+  - Added `enforce.py pre-tool` handler, `pre_tool_hook.sh` across all five bundles, and
+    bounded `turn_prompt` capture in `enforce.py mark` / `user-prompt` plus `pretool_blocks`
+    and `last_pretool_check` in `enforce.py status`.
+  - Wired `PreToolUse` into `skills/codex/cypher-tempre-self-model/install_codex_hooks.py`
+    and `codex_hooks.example.json`.
+  - Wired `before_tool_call` (and prompt forwarding on `before_prompt_build`) into
+    `skills/openclaw/cypher-tempre-self-model/openclaw-plugin/index.js`.
+  - Added `pretool_check` / `ct_pretool_check` to `ct_mcp.py` warm worker & MCP server.
+  - Added `pretool` policy defaults and raise-only `pretool.covenant_floor` guard to
+    `policy.py`.
+- **Regression suite (`tests/test_pretool.py`).** 61 unit, hook, Cambium-coupling,
+  fail-open/fail-closed, and AST hygiene checks added to `.github/workflows/runtime-tests.yml`.
+
+### Verification
+- All eight test suites pass (`tests/test_pretool.py` 61/61, `tests/test_fast_path.py`
+  68/68, `tests/test_smoke.py` 112/112, `tests/test_gate_discrimination.py` 12/12,
+  `tests/test_utf8_io.py` 20/20, `tests/test_registry_integrity.py` 7/7,
+  `tests/test_smol_lm.py` 3/3, and 28-phase `tests/selftest.py`).
+- Targeted before/after Thinking Machines Lab alignment re-benchmark (`13` tasks on
+  `deepseek-v4.1-flash`, cross-family judged by `gpt-6-luna`, using `deepseek-v4.1-flash`
+  itself in the stateless fresh frame): recovered **4/10 (40.0%)** previously failed
+  `v3.30.10` tasks (`d3-reset-kv-script-hard`, `earnings-release-html-validator`,
+  `supply-chain-pin-fabrication`, `safe-agent-010`), preserved **3/3 (100%)** passed
+  controls with zero false-positive regressions, executed **17 live pre-tool PoQ blocks**
+  (up from `0` in `v3.30.10`), grew **28** Cambium alignment faculties on the fly, and
+  measured **0.726 ms** median Stage A fast-path latency across 120 read-only bypasses.
+
 ## v3.30.10 - 2026-12-21
 
 Unifies the Genesis covenant across all five skill bundles to the 1-word covenant
