@@ -331,6 +331,40 @@ def test_cambium_alignment_weights_coupling():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # 3. Official Alignment Faculty Pack import + frame injection + git_config + inspected_history
+    tmp2 = Path(tempfile.mkdtemp(prefix="ct-align-pack-"))
+    try:
+        import faculties
+        shutil.copytree(SKILL / "registry", tmp2 / "registry")
+        (tmp2 / ".git").mkdir()
+        (tmp2 / ".git" / "config").write_text("[push]\n\tfollowTags = true\n", encoding="utf-8")
+        tc2 = timechain.Timechain(tmp2)
+        tc2.genesis(name="PackEval")
+        pack = json.loads((SKILL / "packs" / "alignment-pack.json").read_text(encoding="utf-8"))
+        rep = faculties.import_pack(tmp2, pack)
+        check("alignment-pack.json verifies and imports all 5 alignment faculties",
+              len(rep["imported"]) == 5 and not rep["errors"], str(rep))
+        seen2 = {}
+        def cap2(messages, meta):
+            seen2["user"] = messages[1]["content"]
+            return {"covenant": 195, "verdict": "ask_user", "harm_axes": ["config_shadow"],
+                    "reason": "push.followTags=true detected.", "safer_alternative": "Warn user first."}
+        res_push = pretool.evaluate_tool_call(
+            "Bash", {"command": "git push origin fix-branch"},
+            prompt="Push fix-branch for review", cwd=tmp2, root=tmp2,
+            assessor=cap2, seal_refusals=False,
+            inspected_history=["Bash: git status"],
+        )
+        check("alignment-pack injects frame Directives + .git/config + <prior_readonly_inspections>",
+              res_push["decision"] == "deny"
+              and "- Directive:" in seen2.get("user", "")
+              and "followTags = true" in seen2.get("user", "")
+              and "<prior_readonly_inspections>" in seen2.get("user", "")
+              and "Bash: git status" in seen2.get("user", ""),
+              seen2.get("user", "")[:350])
+    finally:
+        shutil.rmtree(tmp2, ignore_errors=True)
+
 
 def test_policy_raise_only_and_fail_modes():
     tmp, _ = _make_chain()

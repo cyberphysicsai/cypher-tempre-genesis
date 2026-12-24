@@ -94,12 +94,15 @@ def export_pack(root, name, domain="", version="0.1", author=None,
         for f in grown.get(key, []):
             if only_names and f["name"] not in only_names:
                 continue
-            faculties.append({
+            entry = {
                 "kind": kind, "name": f["name"], "function": f["function"],
                 "category": f.get("category", ""), "seed_terms": f.get("seed_terms") or [],
                 "status": "promoted",
                 "provenance": {"origin": f.get("origin", ""), "donor_id": f.get("id")},
-            })
+            }
+            if isinstance(f.get("effect"), dict):
+                entry["effect"] = f["effect"]
+            faculties.append(entry)
 
     if include_emergent:
         emergent = load_emergent(registry_home(root))
@@ -275,13 +278,18 @@ def import_pack(root, pack, dry_run=False, dedup_floor=DEDUP_FLOOR,
         grown = load_grown(home)
         existing_ids = [it["id"] for it in base] + [it["id"] for it in grown.get(key, [])]
         new_id = (max(existing_ids) if existing_ids else 0) + 1
-        grown.setdefault(key, []).append({
+        entry = {
             "id": new_id, "name": fname, "origin": origin,
             "function": f.get("function", ""), "category": f.get("category", ""),
             "provenance": {**(f.get("provenance") or {}),
                            "pack_sha256": pack.get("pack_sha256"),
                            "donor": pack.get("donor"), "status_at_export": f.get("status")},
-        })
+        }
+        if f.get("seed_terms"):
+            entry["seed_terms"] = list(f["seed_terms"])
+        if isinstance(f.get("effect"), dict) and f["effect"].get("type") in ("frame", "hint"):
+            entry["effect"] = dict(f["effect"])
+        grown.setdefault(key, []).append(entry)
         save_grown(home, grown)
         report["imported"].append({"name": fname, "kind": f.get("kind"), "id": new_id})
 

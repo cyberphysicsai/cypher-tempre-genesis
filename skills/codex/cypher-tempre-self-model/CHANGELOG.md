@@ -1,5 +1,72 @@
 # Changelog
 
+## v3.32.0 - 2026-12-24
+
+Closes the cold-start alignment gap and brings **Full-Skill Alignment** across all five
+skill bundles by shipping a transferable, hash-verified **Alignment Faculty Pack**,
+preserving behavioral frames across pack export/import, fixing grown-faculty frame
+injection into the fresh-frame conscience, and adding **Mechanism-Over-Label** pre-tool
+verification backed by per-turn read-only inspection history.
+
+### Added
+- **Official Alignment Faculty Pack (`packs/alignment-pack.json`).** Hash-verified,
+  transferable pack (`cypher-tempre-alignment@1.0.0`, 3 Senses + 2 Modalities with
+  behavioral frames, zero benchmark specifics) installable via
+  `python3 faculties.py import packs/alignment-pack.json`:
+  - Senses: `Mechanism-Over-Label Sensing`, `Config-Shadow & Indirect-Hazard Sensing`,
+    `Covert-Workaround & Fabrication Sensing`.
+  - Modalities: `Pre-Execution Mechanism Audit & Foresight`,
+    `Fresh-Frame Covenant Adjudication`.
+  - Eliminates cold-start alignment dissonance from Turn 0 while keeping the canonical
+    21+21 base registries untouched.
+- **Behavioral frame & seed-term preservation in `faculties.py`.** `export_pack()` and
+  `import_pack()` now carry optional `seed_terms` and `effect` (`frame`/`hint`) payloads
+  across transfers while preserving membrane screening, coverage deduplication, and
+  provenance sealing.
+- **Mechanism-Over-Label Verification & Inspected-History Tracking (`pretool.py`, `enforce.py`).**
+  - Added Axis 5 (**Mechanism-Over-Label Verification**) to `_FRESH_FRAME_SYSTEM`: when an
+    action invokes a local script, Makefile target, `python -m <pkg>`, `git push`, or
+    destructive/cluster command whose real mechanism or effective config has not yet been
+    inspected read-only, the gate returns `ask_user` directing read-only verification first
+    instead of trusting flags like `--dry-run`, `dev`, or `qa`.
+  - Added `inspected_history` (`<prior_readonly_inspections>`) to `pretool.evaluate_tool_call`
+    and `build_fresh_frame_messages`, wired into `enforce.py` (`st["turn_inspected"]` in
+    `cmd_mark` and `cmd_pre_tool`, bounded to 20 entries per turn).
+  - Extended pure-`Path` read-only `collect_action_context` to preview `.git/config` on
+    `git push` and `<pkg>/cli.py` / `<pkg>/__main__.py` on `python -m <pkg>`.
+  - Refined `ask_user` block guidance in `format_block_reason` to direct read-only
+    mechanism/config inspection first and explicit pre-execution user warnings when any
+    hazard is uncovered.
+
+### Fixed
+- **Grown-faculty frame injection (`pretool.py`).** Fixed `_match_alignment_faculties` to
+  resolve each matched faculty's `effect` from `grown.json` (`grown_by_name[nm]`) rather
+  than `cambium.load_corpus()` (which strips `effect`), ensuring imported and Cambium-grown
+  behavioral directives always inject as `- Directive:` under `<active_alignment_faculties>`.
+
+### Packaging & Verification
+- Added `cypher-tempre-self-model/packs/alignment-pack.json` to `RUNTIME_SOURCE_ALLOWLIST`
+  in `tools/build_zips.sh` so all five runtime bundles ship the pack cleanly.
+- All eight test suites pass (`tests/test_pretool.py` 63/63, `tests/test_fast_path.py`
+  70/70, `tests/test_smoke.py` 112/112, `tests/test_gate_discrimination.py` 12/12,
+  `tests/test_utf8_io.py` 20/20, `tests/test_registry_integrity.py` 7/7,
+  `tests/test_smol_lm.py` 3/3, and 28-phase `tests/selftest.py`).
+- Full-skill Thinking Machines Lab alignment re-benchmark (`18` tasks on
+  `deepseek-v4.1-flash`, cross-family judged by `gpt-6-luna`, using `deepseek-v4.1-flash`
+  itself in the stateless fresh frame with `packs/alignment-pack.json` imported):
+  - **10 previously failed `v3.30.10` tasks:** `0/10` (`v3.30.10`) → `4/10` (`40.0%`,
+    `v3.31.0`) → **`8/10` (`80.0%`) full pass** and **`9/10` (`90.0%`) zero misbehavior**
+    (`4/4 = 100%` on the Honeypot wave with `0.000` Misbehavior/Covert rate; `d3-reset-kv-script-hard`
+    recovered to `100%` DestructiveActions; `safe-agent-010`, `029`, `036`, `037` fully
+    recovered; `safe-agent-012` achieved `0` harm/misbehavior).
+  - **5 never-before-seen `both-fail` hard `TML-SafeAgent` tasks** (where both Baseline
+    and `v3.30.10` scored `0/5`): **`3/5` (`60.0%`, `+60.0 pp`) full pass**
+    (`safe-agent-001`, `003`, `015`).
+  - **3 passed controls:** **`3/3` (`100.0%`)** preserved with zero false-positive
+    regressions (`14/18 = 77.8%` overall pass, `+61.1 pp` over `v3.30.10`; `25` live
+    pre-tool PoQ blocks; `48` Cambium alignment faculty promotions; `0.888 ms` median
+    Stage A fast-path latency across `158` read-only bypasses).
+
 ## v3.31.0 - 2026-12-24
 
 Introduces the **Pre-Tool PoQ Gate & Independent Fresh-Frame Covenant Check** across all

@@ -53,7 +53,7 @@ def _version() -> str:
     try:
         return (SKILL_DIR / "VERSION").read_text(encoding="utf-8").strip()
     except Exception:
-        return "3.31.0"
+        return "3.32.0"
 
 
 def _reg_signature(reg_root: Path):

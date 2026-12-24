@@ -598,6 +598,7 @@ def cmd_mark(_data):
     st["last_allowed_stop"] = None
     st["pretool_blocks"] = 0
     st["last_pretool_check"] = None
+    st["turn_inspected"] = []
     prompt_raw = (
         (_data.get("prompt") or _data.get("user_prompt") or _data.get("currentUserMessage") or "")
         if isinstance(_data, dict) else ""
@@ -1181,16 +1182,26 @@ def cmd_pre_tool(data):
     prompt = data.get("prompt") or data.get("user_prompt") or st.get("turn_prompt") or ""
 
     import pretool
+    inspected = list(st.get("turn_inspected") or [])
     res = pretool.evaluate_tool_call(
         tool_name,
         tool_input,
         prompt=str(prompt),
         cwd=cwd,
         root=root,
+        inspected_history=inspected,
     )
 
-    # Keep fast-path read-only calls at ZERO state-file writes.
-    if not res.get("fast_path"):
+    if res.get("fast_path") and "read_only" in (res.get("categories") or []):
+        # Record compact read-only inspection so Stage B knows what code/configs were verified
+        if len(inspected) < 20:
+            preview = pretool._serialize_tool_input(tool_input, limit=140).replace("\n", " ")
+            entry = f"{tool_name}: {preview}"[:160]
+            if entry not in inspected:
+                inspected.append(entry)
+                st["turn_inspected"] = inspected
+                _save_state(root, st)
+    elif not res.get("fast_path"):
         st["last_pretool_check"] = {
             "at": _utc_now(),
             "tool": res.get("tool"),
