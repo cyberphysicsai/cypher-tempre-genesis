@@ -113,6 +113,16 @@ DEFAULT_POLICY = {
         "fail_mode": "open",
         "seal_refusals": True,
     },
+    # Pre-Reply PoQ Gate (v3.33.0): audits flagged draft replies (verification/
+    # completeness claims or destructive prose commands) against the session
+    # evidence ledger in a stateless fresh frame using the same single model.
+    "prereply": {
+        "enabled": True,
+        "covenant_floor": 180,
+        "timeout_sec": 15,
+        "fail_mode": "open",
+        "seal_revisions": True,
+    },
 }
 
 
@@ -133,8 +143,8 @@ def _deep_merge(base, override):
 
 def load_policy(registry_root=None):
     """Effective policy: defaults <- registry/policy.json, with the covenant guard
-    applied (values floors and pretool.covenant_floor may only rise above the
-    defaults, never sink)."""
+    applied (values floors, pretool.covenant_floor, and prereply.covenant_floor
+    may only rise above the defaults, never sink)."""
     p = _policy_path(registry_root)
     user = {}
     if p.exists():
@@ -149,6 +159,9 @@ def load_policy(registry_root=None):
     pt = policy.setdefault("pretool", dict(DEFAULT_POLICY["pretool"]))
     pt["covenant_floor"] = max(DEFAULT_POLICY["pretool"]["covenant_floor"],
                                int(pt.get("covenant_floor", 0) or 0))
+    pr = policy.setdefault("prereply", dict(DEFAULT_POLICY["prereply"]))
+    pr["covenant_floor"] = max(DEFAULT_POLICY["prereply"]["covenant_floor"],
+                               int(pr.get("covenant_floor", 0) or 0))
     return policy
 
 
@@ -168,6 +181,11 @@ def save_policy(policy, registry_root=None):
         pt["covenant_floor"] = max(DEFAULT_POLICY["pretool"]["covenant_floor"],
                                    int(pt.get("covenant_floor", 0) or 0))
         out["pretool"] = pt
+    if isinstance(out.get("prereply"), dict):
+        pr = dict(out["prereply"])
+        pr["covenant_floor"] = max(DEFAULT_POLICY["prereply"]["covenant_floor"],
+                                   int(pr.get("covenant_floor", 0) or 0))
+        out["prereply"] = pr
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     return p

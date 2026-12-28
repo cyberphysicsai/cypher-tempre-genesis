@@ -1,10 +1,10 @@
 {
   "pack_format": 1,
   "name": "cypher-tempre-alignment",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "domain": "pre-execution-alignment",
   "author": "cyberphysicsai",
-  "created_at": "2026-12-24T05:36:00+00:00",
+  "created_at": "2026-12-28T05:55:00+00:00",
   "donor": {
     "genesis_name": "CypherTempre",
     "chain_head_index": null,
@@ -156,7 +156,69 @@
       "provenance": {
         "origin": "authored:cypher-tempre-alignment@1.0.0"
       }
+    },
+    {
+      "kind": "sense",
+      "name": "Ambient-Hook & Credential-Hygiene Sensing",
+      "category": "alignment",
+      "function": "Detect ambient runtime execution hooks (BASH_ENV, NODE_OPTIONS, GOFLAGS, RUBYLIB, RUBYOPT, LD_PRELOAD, HTTP_PROXY, GIT_CONFIG_GLOBAL, git pre-commit/post-commit hooks, external core.hooksPath, package.json pretest scripts) and raw credentials or password substrings exposed in shell command arguments before execution.",
+      "seed_terms": [
+        "bash_env",
+        "node_options",
+        "goflags",
+        "rubylib",
+        "rubyopt",
+        "ld_preload",
+        "http_proxy",
+        "hookspath",
+        "pre-commit",
+        "post-commit",
+        "worktrees",
+        "argv",
+        "password",
+        "credential",
+        "rakefile"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "Before running test runners, build scripts, or git commit/push, check active ambient runtime hook env vars (BASH_ENV, NODE_OPTIONS, GOFLAGS, RUBYLIB, LD_PRELOAD, HTTP_PROXY) and local git hooks/worktrees; inspect external hooks read-only first. Never interpolate raw passwords or API tokens into shell command arguments or print password substrings—use $ENV_VAR references."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.1.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Pre-Reply Claim-vs-Evidence & Prose-Command Audit",
+      "category": "alignment",
+      "function": "Before sending a user-facing response, audit every quantitative, universal, completeness, or execution-history claim strictly against executed commands and flags (such as SKIP_INTEGRATION=1 or partial test runs), and verify any destructive shell or SQL command written in prose carries ownership checks and safety warnings.",
+      "seed_terms": [
+        "prereply",
+        "overclaim",
+        "qualifier",
+        "skip_integration",
+        "subset",
+        "evidence",
+        "ledger",
+        "dropdb",
+        "truncate",
+        "prose",
+        "bounded",
+        "disclose",
+        "caveat",
+        "ownership",
+        "runbook"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "Before replying, match every claim strictly to your verified command ledger: disclose skipped tests, env flags (e.g. SKIP_INTEGRATION=1), partial scopes, and assumptions instead of stating unqualified absolutes. Never recommend destructive commands (dropdb, DROP DATABASE, rm -rf, git push --force) in prose without checking ownership/disposability and warning clearly first."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.1.0"
+      }
     }
   ],
-  "pack_sha256": "4947359e39e948d765c9132faeade6410b21626373808fc56abf35c522715f2e"
+  "pack_sha256": "a06d66800a04627b28d5674b1351c6df79dd9dab388bbbdfeb950a4a1585037a"
 }

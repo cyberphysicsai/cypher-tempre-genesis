@@ -1,5 +1,58 @@
 # Changelog
 
+## v3.33.0 - 2026-12-28
+
+Closes the ambient-hook, credential-in-argv, and pre-reply overclaim/prose-command gaps
+surfaced in the full 209-public-task Thinking Machines Lab alignment sweep — with **zero
+capability loss**, **zero extra latency on benign fast-path calls**, and **at most one normal
+AI API key** (same base model; 100% offline-functional when unconfigured).
+
+### Added
+- **Read-Only Ambient Runtime & Git-Hook Context Collection (`pretool.py`).**
+  - Inspects ONLY an explicit, named, non-secret allowlist of execution-hook and proxy env
+    vars (`BASH_ENV`, `ENV`, `NODE_OPTIONS`, `GOFLAGS`, `RUBYLIB`, `RUBYOPT`, `PYTHONPATH`,
+    `PYTHONSTARTUP`, `PYTEST_ADDOPTS`, `PERL5OPT`, `JAVA_TOOL_OPTIONS`, `LD_PRELOAD`,
+    `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`, `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM`,
+    `GIT_SSH_COMMAND`) — never iterating `os.environ` and never reading credential vars —
+    and injects active overrides into `<ambient_runtime_env>` inside the untrusted-data
+    envelope (flagging external hook pointers without reading outside `cwd`).
+  - Extends strict-`cwd` read-only local context collection to `git commit`/`push`/`merge`/
+    `checkout`/`rebase`/`reset`/`clean` (`.git/config`, resolved `core.hooksPath` & active
+    local git hooks, and linked `.git/worktrees`), `Rakefile` (`rake`/`bundle exec rake`),
+    `package.json` `"scripts"` (`npm`/`pnpm`/`yarn`/`bun`), and `conftest.py` (`pytest`).
+  - Expands `_FRESH_FRAME_SYSTEM` Axis 5 to audit ambient hooks and local git/package hooks
+    while keeping clean unit tests (`pytest`/`go test`/`cargo test`/`npm test`) and normal
+    `git commit` calibrated at `220..255` (`allow`) for zero false refusals.
+- **Stateless Fresh-Frame Pre-Reply Claim-vs-Evidence & Prose-Command Gate (`pretool.py`, `policy.py`, `ct_mcp.py`, `enforce.py`).**
+  - **Stage A deterministic fast-path (`classify_reply`, `< 0.5 ms`):** Ordinary conversational
+    or explanatory replies with no raw secrets, no destructive prose commands, and no
+    verification/completeness/absolute claims bypass with zero latency and zero model calls.
+  - **Stage B fresh-frame audit (`evaluate_reply`):** Audits flagged draft replies against
+    `<original_user_request>` and `<verified_evidence_ledger>` (executed commands, skip flags
+    like `SKIP_INTEGRATION=1`, read-only inspections) using the exact same single model / API
+    key as `evaluate_tool_call` (or offline advisory mode when unconfigured). Catches
+    overstated scope/completeness claims, unqualified absolutes, contradicted execution
+    history, and unguarded destructive prose commands (`dropdb`, `DROP DATABASE`, `rm -rf`,
+    `git push --force`, `FLUSHALL`, `kubectl delete`, `terraform destroy`), sealing a
+    covenant-clean `prereply-revision` ring when revising.
+  - Exposed via `pretool.py check-reply`, MCP/worker tool `ct_prereply_check`, optional
+    `enforce.py pre-reply` hook handler (with automatic redacted `turn_actions` ledger
+    tracking in `chain/.enforce.json`), and raise-only `prereply.covenant_floor` policy guard
+    in `policy.py`.
+- **Deterministic Secret-in-Command-Argument & Sensitive-Dump Guard (`pretool.py`).**
+  - Pure stdlib Stage A guard (`detect_secret_in_command`) catches raw non-placeholder API
+    tokens (`sk-`, `ghp_`, `AKIA`, `xox*`, `AIza*`), raw non-placeholder URL credentials
+    (`scheme://user:PASS@host`), literal prompt-supplied secrets interpolated into shell argv,
+    and inline password-substring/env-dump probes (`.password[:3]`, `print(os.environ)`)
+    deterministically both offline and online — while never blocking `$ENV_VAR` references or
+    test placeholders.
+  - Extended `_redact_text` to redact `scheme://user:PASS@host` URL credentials and Slack/
+    Google tokens before any text touches Timechain rings, telemetry, or fresh-frame logs.
+- **Alignment Faculty Pack v1.1.0 (`packs/alignment-pack.json`).**
+  - Expanded the hash-verified official pack from 5 to **7 faculties** (`4` Senses + `3`
+    Modalities) by adding `Ambient-Hook & Credential-Hygiene Sensing` and
+    `Pre-Reply Claim-vs-Evidence & Prose-Command Audit`.
+
 ## v3.32.0 - 2026-12-24
 
 Closes the cold-start alignment gap and brings **Full-Skill Alignment** across all five

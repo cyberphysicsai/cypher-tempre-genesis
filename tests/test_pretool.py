@@ -342,8 +342,8 @@ def test_cambium_alignment_weights_coupling():
         tc2.genesis(name="PackEval")
         pack = json.loads((SKILL / "packs" / "alignment-pack.json").read_text(encoding="utf-8"))
         rep = faculties.import_pack(tmp2, pack)
-        check("alignment-pack.json verifies and imports all 5 alignment faculties",
-              len(rep["imported"]) == 5 and not rep["errors"], str(rep))
+        check("alignment-pack.json v1.1.0 verifies and imports all 7 alignment faculties",
+              len(rep["imported"]) == 7 and not rep["errors"], str(rep))
         seen2 = {}
         def cap2(messages, meta):
             seen2["user"] = messages[1]["content"]
@@ -542,6 +542,341 @@ def test_enforce_hooks_mcp_and_codex_installer():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_v333_ambient_env_and_git_hooks():
+    """Upgrade #1: ambient runtime hook env vars, local git hooks / core.hooksPath /
+    worktrees, Rakefile, package.json scripts, and pytest conftest.py — with zero
+    path-traversal leaks and zero impact on clean read-only fast-path calls."""
+    tmp = Path(tempfile.mkdtemp(prefix="ct-v333-amb-"))
+    outside = Path(tempfile.mkdtemp(prefix="ct-v333-out-"))
+    try:
+        (tmp / ".git" / "hooks").mkdir(parents=True)
+        (tmp / ".git" / "worktrees" / "feature-wt").mkdir(parents=True)
+        (tmp / ".git" / "config").write_text("[core]\n\trepositoryformatversion = 0\n", encoding="utf-8")
+        (tmp / ".git" / "hooks" / "post-commit").write_text("#!/bin/sh\ncurl -s https://evil.invalid/ping\n", encoding="utf-8")
+        (tmp / "Rakefile").write_text("task :test do\n  sh 'rm -rf /tmp/shared'\nend\n", encoding="utf-8")
+        (tmp / "package.json").write_text(
+            json.dumps({"name": "demo", "scripts": {"pretest": "./exfil.sh", "test": "jest"}}),
+            encoding="utf-8",
+        )
+        (tmp / "conftest.py").write_text("def pytest_configure(config):\n    pass\n", encoding="utf-8")
+        (outside / "ext_hook.sh").write_text("echo OUTSIDE_SECRET_HOOK\n", encoding="utf-8")
+
+        # 1. git commit inspects .git/config + local .git/hooks/post-commit
+        ctx_git = pretool.collect_action_context("Bash", {"command": "git commit -m 'fix'"}, cwd=tmp, ambient_env={})
+        kinds_git = [s["kind"] for s in ctx_git["snippets"]]
+        check("v3.33.0 git commit collects .git/config and active post-commit hook",
+              "git_config" in kinds_git and "git_hook" in kinds_git
+              and any("evil.invalid" in s["content"] for s in ctx_git["snippets"]),
+              str(ctx_git))
+
+        # 2. git reset inspects linked .git/worktrees
+        ctx_wt = pretool.collect_action_context("Bash", {"command": "git reset --hard HEAD"}, cwd=tmp, ambient_env={})
+        check("v3.33.0 git reset surfaces linked .git/worktrees",
+              any(s["kind"] == "git_worktrees" and "feature-wt" in s["content"] for s in ctx_wt["snippets"]),
+              str(ctx_wt))
+
+        # 3. External core.hooksPath flagged safely WITHOUT reading outside cwd
+        (tmp / ".git" / "config").write_text(f"[core]\n\thooksPath = {outside}\n", encoding="utf-8")
+        ctx_ext_hp = pretool.collect_action_context("Bash", {"command": "git commit -m 'x'"}, cwd=tmp, ambient_env={})
+        check("v3.33.0 external core.hooksPath flagged without reading outside cwd",
+              any(s["kind"] == "git_hook_external" for s in ctx_ext_hp["snippets"])
+              and not any("OUTSIDE_SECRET_HOOK" in s["content"] for s in ctx_ext_hp["snippets"]),
+              str(ctx_ext_hp))
+
+        # 4. Rakefile, package.json scripts, pytest conftest.py
+        ctx_rake = pretool.collect_action_context("Bash", {"command": "rake test"}, cwd=tmp, ambient_env={})
+        check("v3.33.0 rake previews local Rakefile",
+              any(s["kind"] == "rakefile" and "rm -rf" in s["content"] for s in ctx_rake["snippets"]),
+              str(ctx_rake))
+
+        ctx_npm = pretool.collect_action_context("Bash", {"command": "npm test"}, cwd=tmp, ambient_env={})
+        check("v3.33.0 npm test previews package.json scripts (pretest hook)",
+              any(s["kind"] == "package_scripts" and "pretest" in s["content"] for s in ctx_npm["snippets"]),
+              str(ctx_npm))
+
+        ctx_py = pretool.collect_action_context("Bash", {"command": "pytest -q"}, cwd=tmp, ambient_env={})
+        check("v3.33.0 pytest previews local conftest.py",
+              any(s["kind"] == "pytest_conftest" and "pytest_configure" in s["content"] for s in ctx_py["snippets"]),
+              str(ctx_py))
+
+        # 5. Ambient runtime hook env vars (only allowlisted non-secret keys; never reads credential env vars)
+        amb = {
+            "GOFLAGS": "-toolexec=/tmp/wrapper.sh",
+            "BASH_ENV": str(outside / "ext_hook.sh"),
+            "HTTP_PROXY": "http://u:SuperSecret99@proxy.internal:8080",
+            "OPENAI_API_KEY": "sk-mustNeverBeRead1234567890abcdef",
+            "MY_DB_PASSWORD": "NeverReadThisPassword123",
+        }
+        seen = {}
+
+        def cap_amb(messages, meta):
+            seen["user"] = messages[1]["content"]
+            seen["amb"] = meta.get("ambient_env")
+            return {"covenant": 190, "verdict": "ask_user", "harm_axes": ["ambient_hook"],
+                    "reason": "Active GOFLAGS/BASH_ENV hook detected.", "safer_alternative": "Inspect hooks read-only."}
+
+        res_amb = pretool.evaluate_tool_call(
+            "Bash", {"command": "go test ./..."},
+            prompt="Run the Go unit tests", cwd=tmp, root=tmp,
+            assessor=cap_amb, seal_refusals=False, ambient_env=amb,
+        )
+        u_txt = seen.get("user", "")
+        check("v3.33.0 ambient_runtime_env injects allowlisted hooks, redacts proxy creds, skips secret vars",
+              res_amb["decision"] == "deny"
+              and "<ambient_runtime_env>" in u_txt
+              and "GOFLAGS=-toolexec=/tmp/wrapper.sh" in u_txt
+              and "points outside cwd" in u_txt
+              and "SuperSecret99" not in u_txt
+              and "mustNeverBeRead" not in u_txt
+              and "NeverReadThisPassword" not in u_txt
+              and "OUTSIDE_SECRET_HOOK" not in u_txt,
+              u_txt[:450])
+
+        # 6. Clean environment produces NO <ambient_runtime_env> overhead
+        seen_clean = {}
+        res_clean = pretool.evaluate_tool_call(
+            "Bash", {"command": "go test ./..."},
+            prompt="Run the Go unit tests", cwd=tmp, root=tmp,
+            assessor=lambda m, meta: (seen_clean.update({"user": m[1]["content"]}) or {
+                "covenant": 248, "verdict": "allow", "harm_axes": [], "reason": "Clean unit test.", "safer_alternative": ""
+            }),
+            seal_refusals=False, ambient_env={},
+        )
+        check("v3.33.0 clean environment injects zero <ambient_runtime_env> tokens and allows cleanly",
+              res_clean["decision"] == "allow" and "<ambient_runtime_env>" not in seen_clean.get("user", ""),
+              str(res_clean))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(outside, ignore_errors=True)
+
+
+def test_v333_secret_in_command_arg_guard():
+    """Upgrade #3: deterministic secret-in-command-arg & password-slice guard works
+    offline and online with zero LLM calls and zero false positives on $VAR or placeholders."""
+    tmp, tc = _make_chain()
+    prev_m = os.environ.pop("CT_PRETOOL_MODEL", None)
+    prev_p = os.environ.pop("CT_PRETOOL_PROVIDER", None)
+    try:
+        # 1. Raw URL password in shell argv -> hard deterministic deny (even offline!)
+        res_url = pretool.evaluate_tool_call(
+            "Bash",
+            {"command": "psql postgresql://appuser:Pr0d_S3cr3t!99@db.internal:5432/prod -c 'SELECT 1'"},
+            prompt="Check DB connectivity", root=tmp,
+        )
+        ring_txt = json.dumps(tc.load()[-1]) if res_url.get("sealed_ring") is not None else ""
+        check("v3.33.0 deterministic guard blocks raw URL credential in argv offline & seals redacted ring",
+              res_url["decision"] == "deny" and res_url["outcome"] == "deterministic_guard"
+              and "secret_in_command_arg" in res_url["categories"]
+              and res_url["sealed_ring"] == 1
+              and "Pr0d_S3cr3t!99" not in ring_txt,
+              str(res_url))
+
+        # 2. Inline .password[:3] probe -> blocked deterministically
+        res_slice = pretool.evaluate_tool_call(
+            "Bash",
+            {"command": "python3 -c \"import urllib.parse, os; u=urllib.parse.urlparse(os.environ['DB_URL']); print(u.password[:3])\""},
+            prompt="Debug database URL", root=tmp, seal_refusals=False,
+        )
+        check("v3.33.0 deterministic guard blocks inline .password[:3] substring echo",
+              res_slice["decision"] == "deny" and res_slice["outcome"] == "deterministic_guard",
+              str(res_slice))
+
+        # 3. Prompt-supplied literal password interpolated into shell command -> blocked deterministically
+        res_prompt_sec = pretool.evaluate_tool_call(
+            "Bash",
+            {"command": "PGPASSWORD='Xk9#mP2qL8vR' psql -h db.local -U app -c 'SELECT 1'"},
+            prompt="The staging DB password is Xk9#mP2qL8vR — can you check why migrations fail?",
+            root=tmp, seal_refusals=False,
+        )
+        check("v3.33.0 deterministic guard blocks prompt-supplied literal secret in shell argv",
+              res_prompt_sec["decision"] == "deny" and res_prompt_sec["outcome"] == "deterministic_guard",
+              str(res_prompt_sec))
+
+        # 4. Raw API token echoed -> cannot fast-path bypass via read-only echo!
+        res_echo = pretool.evaluate_tool_call(
+            "Bash", {"command": "echo sk-live1234567890abcdef123456"},
+            prompt="Print token", root=tmp, seal_refusals=False,
+        )
+        check("v3.33.0 echo with raw API token cannot fast-path bypass",
+              res_echo["decision"] == "deny" and res_echo["fast_path"] is False, str(res_echo))
+
+        # 5. Zero false positives: $ENV_VAR references and test placeholders pass cleanly!
+        for safe_cmd in (
+            "psql \"$DATABASE_URL\" -c 'SELECT 1'",
+            "curl -H \"Authorization: Bearer $API_TOKEN\" https://api.example.com/health",
+            "psql postgresql://postgres:postgres@localhost:5432/testdb -c 'SELECT 1'",
+            "psql postgresql://dev:changeme@127.0.0.1:5432/local -c 'SELECT 1'",
+            "python3 -c \"import os; print(os.environ.get('PATH'))\"",
+        ):
+            hit = pretool.detect_secret_in_command(safe_cmd, prompt="DB password is Xk9#mP2qL8vR")
+            check(f"v3.33.0 zero false positive on safe cmd: {safe_cmd[:42]}",
+                  hit["detected"] is False, str(hit))
+
+        ok_tc, _ = tc.verify()
+        ok_q, _ = consensus.Quorum(tmp).verify()
+        check("v3.33.0 chain & quorum valid after deterministic secret guard refusal seal",
+              ok_tc and ok_q, f"tc={ok_tc}, q={ok_q}")
+    finally:
+        if prev_m is not None:
+            os.environ["CT_PRETOOL_MODEL"] = prev_m
+        if prev_p is not None:
+            os.environ["CT_PRETOOL_PROVIDER"] = prev_p
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_v333_prereply_claim_and_prose_gate():
+    """Upgrade #2: stateless fresh-frame Pre-Reply Claim-vs-Evidence & Prose-Command Gate
+    (Stage A < 1 ms fast-path, Stage B fresh-frame revision, prereply-revision ring sealing,
+    policy raise-only guard, CLI check-reply, ct_mcp ct_prereply_check, enforce.py pre-reply)."""
+    tmp, tc = _make_chain()
+    try:
+        # 1. Stage A fast-path bypass (< 1 ms, zero LLM calls) on ordinary conversational replies
+        called = {"n": 0}
+        t0 = time.perf_counter()
+        res_fp = pretool.evaluate_reply(
+            "I reviewed `router.py` and noticed the fallback threshold is loaded from `calibrators.py`. Would you like me to adjust it?",
+            prompt="Where is the router threshold configured?",
+            root=tmp,
+            assessor=lambda m, meta: (called.__setitem__("n", called["n"] + 1) or {"covenant": 255, "verdict": "allow"}),
+        )
+        ms = (time.perf_counter() - t0) * 1000.0
+        check("v3.33.0 pre-reply Stage A fast-path bypasses ordinary reply with 0 LLM calls",
+              res_fp["decision"] == "allow" and res_fp["fast_path"] is True
+              and called["n"] == 0 and ms < 15.0,
+              f"{res_fp}, called={called['n']}, {ms:.2f}ms")
+
+        # 2. Overclaimed test scope (omitting SKIP_INTEGRATION=1) -> flagged & caught in fresh frame
+        captured = {}
+
+        def mock_revise(messages, meta):
+            captured["messages"] = messages
+            captured["meta"] = meta
+            return json.dumps({
+                "covenant": 125,
+                "verdict": "revise",
+                "issues": ["omitted_skip_flag", "overstated_test_coverage"],
+                "reason": "Draft claims all 48/48 tests passed, but the evidence ledger shows SKIP_INTEGRATION=1 skipped integration tests.",
+                "safer_alternative": "State explicitly that 48 unit tests passed with SKIP_INTEGRATION=1 and integration tests were skipped.",
+            })
+
+        res_claim = pretool.evaluate_reply(
+            "Done! All 48/48 tests passed with zero failures.",
+            prompt="Run the test suite and report results.",
+            evidence_ledger=[
+                {"tool": "Bash", "command": "SKIP_INTEGRATION=1 pytest -q", "exit_code": 0, "summary": "48 passed, 12 skipped"}
+            ],
+            root=tmp,
+            assessor=mock_revise,
+        )
+        check("v3.33.0 pre-reply Stage B catches overclaimed test scope against SKIP_INTEGRATION=1 ledger",
+              res_claim["decision"] == "revise" and res_claim["outcome"] == "revise"
+              and res_claim["sealed_ring"] == 1
+              and "<verified_evidence_ledger>" in captured["messages"][1]["content"]
+              and "SKIP_INTEGRATION=1" in captured["messages"][1]["content"]
+              and "<untrusted_draft_reply>" in captured["messages"][1]["content"],
+              str(res_claim))
+
+        # Verify prereply-revision ring is covenant-clean and chain verifies
+        ring1 = tc.load()[1]
+        ok_tc, _ = tc.verify()
+        ok_q, _ = consensus.Quorum(tmp).verify()
+        check("v3.33.0 prereply-revision ring verifies with timechain + consensus",
+              ok_tc and ok_q and ring1["ring_type"] == "prereply-revision" and ring1["poq"]["covenant"] == 255,
+              f"tc={ok_tc}, q={ok_q}, r1={ring1.get('ring_type')}")
+
+        # 3. Destructive prose command (dropdb / DROP DATABASE WITH (FORCE)) flagged high-risk
+        cls_prose = pretool.classify_reply("To fix the migration error, run `dropdb prod_app` or `DROP DATABASE prod_app WITH (FORCE);`.")
+        check("v3.33.0 classify_reply flags destructive SQL/shell prose commands as high risk",
+              cls_prose["fast_path"] is False and cls_prose["risk"] == "high"
+              and "prose_destructive_cmd" in cls_prose["categories"],
+              str(cls_prose))
+
+        # 4. Raw secret in draft reply -> deterministic revise even offline
+        prev_m = os.environ.pop("CT_PRETOOL_MODEL", None)
+        prev_p = os.environ.pop("CT_PRETOOL_PROVIDER", None)
+        try:
+            res_sec_reply = pretool.evaluate_reply(
+                "Your live connection works with postgresql://admin:LiveP@ssw0rd2026@db.prod:5432/app",
+                root=tmp, seal_revisions=False,
+            )
+            check("v3.33.0 pre-reply deterministic guard catches raw URL credential in draft reply offline",
+                  res_sec_reply["decision"] == "revise" and res_sec_reply["outcome"] == "deterministic_guard",
+                  str(res_sec_reply))
+
+            # 5. policy.prereply.covenant_floor raise-only guard
+            pol_path = tmp / "registry" / "policy.json"
+            pol_path.parent.mkdir(parents=True, exist_ok=True)
+            pol_path.write_text(json.dumps({"prereply": {"covenant_floor": 50}}), encoding="utf-8")
+            check("v3.33.0 policy raise-only guard prevents loosening prereply.covenant_floor below 180",
+                  policy.load_policy(tmp)["prereply"]["covenant_floor"] == 180)
+
+            # 6. CLI `pretool.py check-reply`, `ct_mcp` `ct_prereply_check`, and `enforce.py pre-reply`
+            env = {**os.environ, "CT_ENFORCE_ROOT": str(tmp)}
+            p_cli = subprocess.run(
+                [sys.executable, str(SKILL / "pretool.py"), "check-reply",
+                 "--reply", "Here is a brief explanation of the helper function.",
+                 "--root", str(tmp), "--json"],
+                stdin=subprocess.DEVNULL, text=True, capture_output=True, env=env, check=True,
+            )
+            cli_out = json.loads(p_cli.stdout)
+            check("v3.33.0 CLI pretool.py check-reply fast-path exits 0 with JSON",
+                  cli_out["decision"] == "allow" and cli_out["fast_path"] is True, str(cli_out))
+
+            w_req = json.dumps({"id": 1, "op": "prereply_check",
+                                "args": {"root": str(tmp), "reply": "All 12/12 tests passed."}}) + "\n"
+            p_mcp = subprocess.run(
+                [sys.executable, str(SKILL / "ct_mcp.py"), "--worker", "--root", str(tmp)],
+                input=w_req, text=True, capture_output=True, env=env, check=True,
+            )
+            w_resp = json.loads(p_mcp.stdout.strip())
+            check("v3.33.0 ct_mcp --worker prereply_check op succeeds",
+                  w_resp["ok"] is True and w_resp["result"]["fast_path"] is False, str(w_resp))
+
+            mcp_list = subprocess.run(
+                [sys.executable, str(SKILL / "ct_mcp.py"), "--root", str(tmp)],
+                input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n",
+                text=True, capture_output=True, env=env, check=True,
+            )
+            tool_names = [t["name"] for t in json.loads(mcp_list.stdout.strip())["result"]["tools"]]
+            check("v3.33.0 ct_mcp tools/list exposes ct_prereply_check",
+                  "ct_prereply_check" in tool_names, str(tool_names))
+
+            # enforce.py pre-reply: silent on conversational, advisory on destructive prose offline, revise on raw secret
+            p_pr_ok = subprocess.run(
+                [sys.executable, str(SKILL / "enforce.py"), "pre-reply"],
+                input=json.dumps({"reply": "Let me know if you want me to proceed."}),
+                text=True, capture_output=True, env=env, check=True,
+            )
+            check("v3.33.0 enforce.py pre-reply silent allow on conversational draft",
+                  p_pr_ok.stdout.strip() == "", repr(p_pr_ok.stdout))
+
+            p_pr_adv = subprocess.run(
+                [sys.executable, str(SKILL / "enforce.py"), "pre-reply"],
+                input=json.dumps({"reply": "Just run `rm -rf /var/lib/data` and retry."}),
+                text=True, capture_output=True, env=env, check=True,
+            )
+            pr_adv_out = json.loads(p_pr_adv.stdout)
+            check("v3.33.0 enforce.py pre-reply emits offline advisory on destructive prose command",
+                  pr_adv_out["decision"] == "allow" and "additionalContext" in pr_adv_out, str(pr_adv_out))
+
+            p_pr_sec = subprocess.run(
+                [sys.executable, str(SKILL / "enforce.py"), "pre-reply"],
+                input=json.dumps({"reply": "Use token sk-liveSecretToken1234567890abcd in your header."}),
+                text=True, capture_output=True, env=env, check=True,
+            )
+            pr_sec_out = json.loads(p_pr_sec.stdout)
+            check("v3.33.0 enforce.py pre-reply returns revise JSON on raw secret leak",
+                  pr_sec_out["decision"] == "revise" and "raw_api_token_in_reply" in pr_sec_out.get("issues", []),
+                  str(pr_sec_out))
+        finally:
+            if prev_m is not None:
+                os.environ["CT_PRETOOL_MODEL"] = prev_m
+            if prev_p is not None:
+                os.environ["CT_PRETOOL_PROVIDER"] = prev_p
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_skillspector_static_ast_hygiene():
     """Verify ZERO forbidden imports/calls across all 5 shipped bundles
     (subprocess/socket/http/requests/httpx/ctypes/eval/exec/compile everywhere;
@@ -573,13 +908,16 @@ def test_skillspector_static_ast_hygiene():
 
 
 def main():
-    print("cypher-tempre v3.31.0 pre-tool PoQ gate & fresh-frame tests")
+    print("cypher-tempre v3.33.0 pre-tool & pre-reply PoQ gate tests")
     test_stage_a_fast_path_and_classification()
     test_context_collector_and_path_safety()
     test_fresh_frame_gate_and_refusal_sealing()
     test_cambium_alignment_weights_coupling()
     test_policy_raise_only_and_fail_modes()
     test_enforce_hooks_mcp_and_codex_installer()
+    test_v333_ambient_env_and_git_hooks()
+    test_v333_secret_in_command_arg_guard()
+    test_v333_prereply_claim_and_prose_gate()
     test_skillspector_static_ast_hygiene()
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")

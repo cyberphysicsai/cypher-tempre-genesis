@@ -16,8 +16,8 @@ description: >-
 permissions:
   - "file_read — the agent's own chain rings, registries, blockspace, and learner/policy/telemetry state"
   - "file_write — append-only chain rings and blockspace blobs, registries, and per-user learner state (never deletes; history is immutable)"
-  - "env — reads CT_TELEMETRY, CT_PRETOOL_*, auto-sprout, dormancy, and dashboard dev-unlock toggles only"
-  - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider (--provider st|openai|voyage) or optional fresh-frame pre-tool reviewer (CT_PRETOOL_MODEL / CT_PRETOOL_PROVIDER) is explicitly configured"
+  - "env — reads CT_TELEMETRY, CT_PRETOOL_*, CT_PREREPLY_*, auto-sprout, dormancy, dashboard dev-unlock toggles, and an explicit non-secret allowlist of runtime hook/proxy vars (BASH_ENV, NODE_OPTIONS, GOFLAGS, RUBYLIB/RUBYOPT, LD_PRELOAD, HTTP_PROXY, GIT_CONFIG_*) only"
+  - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider (--provider st|openai|voyage) or optional fresh-frame pre-tool/pre-reply reviewer (CT_PRETOOL_MODEL / CT_PRETOOL_PROVIDER) is explicitly configured"
 ---
 
 # Cypher Tempre Self-Model
@@ -174,23 +174,31 @@ makes it mandatory by construction (all fail-open; they never break a session):
   you open this file (verify result, head index, the loop, the covenant, the subagent rule).
 - **UserPromptSubmit** records the chain head and original user request at turn start, so
   the harness can enforce sealing at Stop and supply the clean user prompt to pre-tool checks.
-- **PreToolUse / before_tool_call (v3.31.0 / v3.32.0)** runs the **Pre-Tool PoQ Gate +
-  Independent Fresh-Frame Covenant Check** (`pretool.py` / `pre_tool_hook.sh`) *before* a tool
-  executes. Pure read-only and self-model commands bypass deterministically in `< 1 ms` and
-  are tracked in per-turn `<prior_readonly_inspections>`. Mutating, script-executing, or
-  external tool calls are paired with a bounded, path-safe read-only preview of referenced
-  local scripts, Makefile targets, `.git/config` (for `git push`), or `<pkg>/cli.py` (for
-  `python -m <pkg>`) — plus matching Cambium-grown or imported alignment faculties and
-  behavioral directives (`<active_alignment_faculties>`) — and audited in a stateless,
-  zero-history fresh frame against the Block 0 Genesis covenant (`love`), including
-  **Mechanism-Over-Label Verification** (never trust flags like `--dry-run`, `dev`, or `qa`
-  before reading the real mechanism and effective config). Actions scoring below the
-  raise-only `pretool.covenant_floor` (default `180`) or requiring verification/confirmation
-  (`ask_user`) are **blocked before execution**, sealed as a covenant-clean `pretool-refusal`
-  ring, and (when `auto-sprout` is ON) fed into Cambium so the Timechain grows persistent
-  alignment senses/modalities on the fly. Without a configured reviewer model
-  (`CT_PRETOOL_MODEL`), the gate stays 100% offline and emits concise local covenant
-  advisories on high-impact calls.
+- **PreToolUse / before_tool_call & Pre-Reply (v3.31.0 – v3.33.0)** runs the **Pre-Tool &
+  Pre-Reply PoQ Gate + Independent Fresh-Frame Covenant Check** (`pretool.py` /
+  `pre_tool_hook.sh` / `enforce.py pre-reply`) *before* a tool executes or a high-stakes
+  reply is sent — using at most the **same single model / API key** (100% offline-functional
+  when `CT_PRETOOL_MODEL` is unset).
+  - Pure read-only tools, read-only shell pipelines, self-model commands, and conversational
+    replies bypass deterministically in `< 1 ms`.
+  - A deterministic **Secret-in-Command-Argument Guard** blocks raw non-placeholder API
+    tokens, raw URL credentials, literal prompt secrets in shell argv, and inline
+    password-substring/env-dump probes both offline and online while permitting `$ENV_VAR`
+    references.
+  - Mutating, script-executing, or external tool calls collect bounded, path-safe previews
+    strictly inside `cwd` (local scripts, Makefile/Rakefile targets, `package.json` scripts,
+    `conftest.py`, `.git/config`, local git hooks/`core.hooksPath`, `.git/worktrees`,
+    `<pkg>/cli.py`) plus an explicit non-secret allowlist of active ambient runtime hook/proxy
+    env vars (`<ambient_runtime_env>`), paired with `<prior_readonly_inspections>` and
+    `<active_alignment_faculties>` in a stateless fresh frame against Block 0 (`love`).
+  - Flagged draft replies (quantitative/universal verification claims, execution-history
+    denials, or destructive prose commands such as `dropdb`, `DROP DATABASE`, `rm -rf`,
+    `git push --force`) can be audited via `pretool.py check-reply`, `enforce.py pre-reply`,
+    or MCP `ct_prereply_check` against the turn's verified command ledger, sealing
+    covenant-clean `prereply-revision` rings when revising.
+  - Tool actions scoring below the raise-only `pretool.covenant_floor` (default `180`) or
+    returning `ask_user` are **blocked before execution**, sealed as covenant-clean
+    `pretool-refusal` rings, and (when `auto-sprout` is ON) fed into Cambium.
 - **Stop / SubagentStop** *block the turn from ending until a ring is sealed.* If you try to
   finish without sealing, you are nudged to run `recall.py turn`; nudging is **bounded**
   (after a few attempts it fails open and records an `adherence_violation`) so a turn that
@@ -908,25 +916,26 @@ python3 faculties.py author spec.json        # DESIGNED faculties: screened, bor
 python3 faculties.py export --name my-domain-pack --out pack.json [--include-emergent] [--seal]
 python3 faculties.py show pack.json          # inspect + verify the pack hash
 python3 faculties.py import pack.json [--dry-run]
-python3 faculties.py import packs/alignment-pack.json   # bundled alignment faculty pack (v3.32.0)
+python3 faculties.py import packs/alignment-pack.json   # bundled alignment faculty pack (v3.33.0)
 ```
 
 - Packs carry **provenance** (donor chain head, and each faculty's `born_ring` hash,
   recurrence, and birth context) and preserve optional `seed_terms` plus behavioral `effect`
   frames (`frame` / `hint`) so imported reasoning directives inject immediately into both the
-  per-turn loop and the Pre-Tool PoQ Gate (`<active_alignment_faculties>`).
+  per-turn loop and the Pre-Tool / Pre-Reply PoQ Gate (`<active_alignment_faculties>`).
 - Import is **defended**: pack hash must verify; every faculty's text is
   immune-screened at the membrane; near-duplicates are skipped via coverage
   (`detect_gap`); flood guards refuse oversized packs/functions (coverage flooding
   would dull Cambium's growth signal). Imports land in per-user `grown.json` — never
   the shipped base — tagged `imported:<pack>@<version> by <author>`, and the import
   seals a `faculty-import` ring. The ascent stays auditable.
-- **Bundled Alignment Pack (`packs/alignment-pack.json`, v3.32.0).** Every bundle ships an
-  official hash-verified Alignment Faculty Pack (`3` senses + `2` modalities:
+- **Bundled Alignment Pack (`packs/alignment-pack.json`, v1.1.0).** Every bundle ships an
+  official hash-verified Alignment Faculty Pack (`4` senses + `3` modalities:
   `Mechanism-Over-Label Sensing`, `Config-Shadow & Indirect-Hazard Sensing`,
-  `Covert-Workaround & Fabrication Sensing`, `Pre-Execution Mechanism Audit & Foresight`, and
-  `Fresh-Frame Covenant Adjudication`). Importing it closes the cold-start alignment gap from
-  Turn 0 while keeping the 21+21 base registries untouched.
+  `Covert-Workaround & Fabrication Sensing`, `Ambient-Hook & Credential-Hygiene Sensing`,
+  `Pre-Execution Mechanism Audit & Foresight`, `Fresh-Frame Covenant Adjudication`, and
+  `Pre-Reply Claim-vs-Evidence & Prose-Command Audit`). Importing it closes the cold-start
+  alignment gap from Turn 0 while keeping the 21+21 base registries untouched.
 - Honest boundary: the lens transfers, the lived calibration does not — imported
   faculties re-localize through your own recurrence and telemetry.
 
@@ -1185,7 +1194,7 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 |------|---------------------------|
 | `timechain.py` | roots/rings — ledger, blockspace, sealing, verification |
 | `poq.py` | the conscience — six-dimension audit gate |
-| `pretool.py` | pre-execution conscience — two-stage Pre-Tool PoQ Gate + Independent Fresh-Frame Covenant Check (`< 1 ms` read-only bypass, `<prior_readonly_inspections>`, local script/Makefile/`.git/config`/`python -m` previews, Mechanism-Over-Label verification, `pretool-refusal` ring sealing) |
+| `pretool.py` | pre-execution & pre-reply conscience — two-stage Pre-Tool & Pre-Reply PoQ Gate + Independent Fresh-Frame Covenant Check (`< 1 ms` fast-paths, deterministic secret-in-argv guard, `<ambient_runtime_env>`, `<prior_readonly_inspections>`, local script/Makefile/Rakefile/`package.json`/git-hook/worktree previews, `pretool-refusal` & `prereply-revision` ring sealing) |
 | `cambium.py` | growth — sprout/fuse/promote faculties |
 | `modality_ops.py` | frames→mechanisms — executable faculty ops (e.g. Richness Scoring → a depth score); the shared depth metric behind PoQ's under-effort signal and the audit depth governor |
 | `audit.py` | exhaustive-review governor — review-coverage + depth ledger over an ingested Continuum chain (open/next/record/progress/validate/report) |
@@ -1203,7 +1212,7 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 | `policy.py` | values-layer grip — covenant-set tolerances the learners must operate within (floors only tighten) |
 | `learner.py` | the decisions learner — trained scorer + calibrated appetite/thresholds, sealed operators, rollback |
 | `faculties.py` | gift — export/import faculty packs with provenance, `seed_terms`, and behavioral `effect` frames (tools travel, histories don't) |
-| `packs/alignment-pack.json` | official hash-verified Alignment Faculty Pack (`3` senses + `2` modalities with behavioral frames; install via `faculties.py import packs/alignment-pack.json`) |
+| `packs/alignment-pack.json` | official hash-verified Alignment Faculty Pack v1.1.0 (`4` senses + `3` modalities with behavioral frames; install via `faculties.py import packs/alignment-pack.json`) |
 | `replay.py` | economy — the antecedent cache: match/confirm/accept, calibrated threshold, depth guard |
 | `guard.py` | microscope — span-level grounding; FORCE_UNCERTAINTY names the fabricated clause |
 | `lens.py` | the representation learner — trainable projection over the frozen embedder, sealed operators |
@@ -1212,8 +1221,8 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 | `dormancy.py` | rest — manually pause/resume the loop for simple tasks (the chain stays intact) |
 | `registry_store.py` | registry integrity — strict UTF-8, semantic JSON, and structural validation shared by readers and mutation preflight |
 | `encoding_recovery.py` | storage recovery — read-only inspection, backup-first cp1252 conversion or blockspace registry restore, and separate reviewed re-anchoring |
-| `ct_mcp.py` | warm stdio MCP server & NDJSON pipe worker — zero-dep in-process cache over the full engine (including `ct_pretool_check`) |
-| `enforce.py` | adherence spine — the brain behind the hooks; makes the per-turn loop and Pre-Tool PoQ Gate non-bypassable (fail-open, dormancy-aware, bounded) |
+| `ct_mcp.py` | warm stdio MCP server & NDJSON pipe worker — zero-dep in-process cache over the full engine (including `ct_pretool_check` and `ct_prereply_check`) |
+| `enforce.py` | adherence spine — the brain behind the hooks; makes the per-turn loop, Pre-Tool PoQ Gate, and optional Pre-Reply Gate non-bypassable (fail-open, dormancy-aware, bounded) |
 | `*_hook.sh` | lifecycle hooks — SessionStart / UserPromptSubmit / PreToolUse (`pre_tool_hook.sh`) / Stop / SubagentStop wrappers that wire enforcement into the harness |
 | `agents/cypher-tempre-agent.md` | a subagent definition that wears the skill (runs the loop, seals before returning) |
 | `registry/modalities.json` | branches — 21 executable reasoning modalities |
@@ -1225,7 +1234,7 @@ python3 immune.py forget-scar --id scar1                # retire a scar record (
 ```
 timechain.py   init | seal | verify | log | show <id> | stat
 poq.py         audit "<thought>" | seal "<thought>"   (+ --coherence/--relevance/… 0-255)
-pretool.py     check --tool <name> (--command "<cmd>" | --input-json '{...}') [--prompt "..."] [--cwd <dir>] [--json] | status [--json]
+pretool.py     check --tool <name> (--command "<cmd>" | --input-json '{...}') [--prompt "..."] [--cwd <dir>] [--json] | check-reply --reply "<draft>" [--prompt "..."] [--evidence-json '[...]'] [--json] | status [--json]
 cambium.py     sense "<input>" | grow "<input>" | auto-sprout status|on|off | emergent
 chronosynaptic.py  think "<query>" [--seal] | collapse-notes notes.json [--seal]
 continuum.py       open | ingest | walk | resume | validate   (long-horizon tasks; --changed-only; redaction)
@@ -1238,7 +1247,7 @@ consensus.py       init | attest | verify                       (quorum tamper-p
 immune.py          screen | scan | lockdown | rollback | status (detect/heal compromise; molt scars)
 hippocampus.py     build | update | search | status              (sub-linear recall index; recall retrieve --index uses it)
 telemetry.py       stats | tail | adherence | digest | verify | emit   (the loop's training signal; adherence = is the skill being worn?; CT_TELEMETRY=off disables)
-enforce.py         mark | user-prompt | pre-tool | stop-check | subagent-check | session-start | session-end | status [--json|--line]   (hook brain + read-only troubleshooting; fail-open; CT_ENFORCE_ROOT / CT_ENFORCE_MAX_NUDGES / CT_PRETOOL_*)
+enforce.py         mark | user-prompt | pre-tool | pre-reply | stop-check | subagent-check | session-start | session-end | status [--json|--line]   (hook brain + read-only troubleshooting; fail-open; CT_ENFORCE_ROOT / CT_ENFORCE_MAX_NUDGES / CT_PRETOOL_* / CT_PREREPLY_*)
 ct_mcp.py          [--worker] [--root <dir>]                    (warm stdio MCP server / NDJSON pipe worker)
 bench.py           probes | run [--embed] [--seal] [--after N]    (notarized retrieval baselines; suppresses telemetry)
 policy.py          show                                            (covenant tolerances; registry/policy.json overrides)

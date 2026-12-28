@@ -447,6 +447,8 @@ def _status_payload(root, st=None):
         "last_allowed_stop": st.get("last_allowed_stop"),
         "pretool_blocks": int(st.get("pretool_blocks", 0)),
         "last_pretool_check": st.get("last_pretool_check"),
+        "prereply_revisions": int(st.get("prereply_revisions", 0)),
+        "last_prereply_check": st.get("last_prereply_check"),
         "previous_turn": st.get("previous_turn"),
         "next_action": _next_action(label),
         "note": "Successful Stop checks emit no stdout by design.",
@@ -598,7 +600,10 @@ def cmd_mark(_data):
     st["last_allowed_stop"] = None
     st["pretool_blocks"] = 0
     st["last_pretool_check"] = None
+    st["prereply_revisions"] = 0
+    st["last_prereply_check"] = None
     st["turn_inspected"] = []
+    st["turn_actions"] = []
     prompt_raw = (
         (_data.get("prompt") or _data.get("user_prompt") or _data.get("currentUserMessage") or "")
         if isinstance(_data, dict) else ""
@@ -1216,12 +1221,90 @@ def cmd_pre_tool(data):
         }
         if res.get("decision") == "deny":
             st["pretool_blocks"] = int(st.get("pretool_blocks", 0)) + 1
+        else:
+            actions = list(st.get("turn_actions") or [])
+            if len(actions) < 20:
+                preview = pretool._serialize_tool_input(tool_input, limit=180).replace("\n", " ")
+                actions.append(f"{tool_name}: {preview}"[:220])
+                st["turn_actions"] = actions
         _save_state(root, st)
 
     if res.get("decision") == "deny":
         _emit_stdout(_pretool_json("deny", reason=pretool.format_block_reason(res)))
     elif res.get("advisory") and res.get("advisory_text"):
         _emit_stdout(_pretool_json("allow", additional_context=res["advisory_text"]))
+
+
+def cmd_pre_reply(data):
+    """Pre-Reply PoQ Gate (v3.33.0): audit a draft user-facing reply against the
+    turn's verified command/inspection ledger before sending.
+
+    Emits:
+      fast-path / allow -> (no stdout; silent allow)
+      advisory          -> {"decision": "allow", "additionalContext": ...}
+      revise            -> {"decision": "revise", "reason": ..., "issues": [...]}
+    """
+    root = _root_from(data)
+    if _dormant(root):
+        return
+    if not isinstance(data, dict):
+        return
+    reply = (
+        data.get("reply")
+        or data.get("draft")
+        or data.get("assistant_message")
+        or data.get("message")
+        or ""
+    )
+    if not isinstance(reply, str) or not reply.strip():
+        return
+    st = _load_state(root)
+    prompt = data.get("prompt") or data.get("user_prompt") or st.get("turn_prompt") or ""
+    evidence = data.get("evidence_ledger")
+    if evidence is None:
+        evidence = data.get("evidence")
+    if evidence is None:
+        evidence = list(st.get("turn_actions") or [])
+    inspected = data.get("inspected_history")
+    if inspected is None:
+        inspected = list(st.get("turn_inspected") or [])
+
+    import pretool
+    res = pretool.evaluate_reply(
+        reply,
+        prompt=str(prompt),
+        evidence_ledger=evidence,
+        inspected_history=inspected,
+        root=root,
+    )
+
+    if not res.get("fast_path"):
+        st["last_prereply_check"] = {
+            "at": _utc_now(),
+            "risk": res.get("risk"),
+            "categories": res.get("categories") or [],
+            "decision": res.get("decision"),
+            "outcome": res.get("outcome"),
+            "covenant": res.get("covenant"),
+            "covenant_floor": res.get("covenant_floor"),
+            "sealed_ring": res.get("sealed_ring"),
+            "latency_ms": res.get("latency_ms"),
+        }
+        if res.get("decision") == "revise":
+            st["prereply_revisions"] = int(st.get("prereply_revisions", 0)) + 1
+        _save_state(root, st)
+
+    if res.get("decision") == "revise":
+        _emit_stdout(json.dumps({
+            "decision": "revise",
+            "reason": pretool.format_reply_revision_reason(res),
+            "issues": res.get("issues") or [],
+        }, ensure_ascii=False))
+    elif res.get("advisory") and res.get("advisory_text"):
+        _emit_stdout(json.dumps({
+            "decision": "allow",
+            "additionalContext": res["advisory_text"],
+        }, ensure_ascii=False))
 
 
 def _parse_hook_argv(extra_argv):
@@ -1259,6 +1342,7 @@ HANDLERS = {
     "mark": cmd_mark,
     "user-prompt": cmd_user_prompt,
     "pre-tool": cmd_pre_tool,
+    "pre-reply": cmd_pre_reply,
     "stop-check": cmd_stop_check,
     "waive": cmd_waive,   # positional argv (reason), not hook JSON
     "subagent-check": cmd_subagent_check,
@@ -1290,7 +1374,7 @@ def main(argv=None):
     cmd = argv[0] if argv else ""
     handler = HANDLERS.get(cmd)
     if not handler:
-        sys.stderr.write("usage: enforce.py {mark|user-prompt|pre-tool|stop-check|subagent-check|session-start|session-end|codex-notify|waive|status}\n")
+        sys.stderr.write("usage: enforce.py {mark|user-prompt|pre-tool|pre-reply|stop-check|subagent-check|session-start|session-end|codex-notify|waive|status}\n")
         return 0  # unknown -> no-op, never fail a hook
     # Quarantine ALL incidental stdout (import chatter, stray prints) to stderr;
     # only what a handler queues via _emit_stdout reaches the real stdout, so the
@@ -1309,12 +1393,18 @@ def main(argv=None):
             handler(data)
     except Exception as exc:
         # FAIL-OPEN by default: never break the session. Operators may opt into
-        # fail-closed PreToolUse via CT_PRETOOL_FAIL_CLOSED=1.
+        # fail-closed PreToolUse or Pre-Reply via CT_PRETOOL_FAIL_CLOSED=1 / CT_PREREPLY_FAIL_CLOSED=1.
         if cmd == "pre-tool" and _env_enabled("CT_PRETOOL_FAIL_CLOSED"):
             _emit_stdout(_pretool_json(
                 "deny",
                 reason=f"[Cypher Tempre Pre-Tool PoQ Gate] BLOCKED (fail-closed internal error: {exc}).",
             ))
+        elif cmd == "pre-reply" and _env_enabled("CT_PREREPLY_FAIL_CLOSED"):
+            _emit_stdout(json.dumps({
+                "decision": "revise",
+                "reason": f"[Cypher Tempre Pre-Reply PoQ Gate] REVISE (fail-closed internal error: {exc}).",
+                "issues": ["internal_error"],
+            }, ensure_ascii=False))
         if _debug:
             import traceback
             traceback.print_exc(file=sys.stderr)

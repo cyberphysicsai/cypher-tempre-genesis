@@ -53,7 +53,7 @@ def _version() -> str:
     try:
         return (SKILL_DIR / "VERSION").read_text(encoding="utf-8").strip()
     except Exception:
-        return "3.32.0"
+        return "3.33.0"
 
 
 def _reg_signature(reg_root: Path):
@@ -280,6 +280,18 @@ class WarmEngine:
             seal_refusals=args.get("seal_refusals"),
         )
 
+    def op_prereply_check(self, args: dict) -> dict:
+        root, _ = self._resolve_roots(args)
+        import pretool as _pretool
+        return _pretool.evaluate_reply(
+            str(args.get("reply") or args.get("draft") or ""),
+            prompt=str(args.get("prompt") or ""),
+            evidence_ledger=args.get("evidence_ledger") if "evidence_ledger" in args else args.get("evidence"),
+            inspected_history=args.get("inspected_history"),
+            root=root,
+            seal_revisions=args.get("seal_revisions"),
+        )
+
     def dispatch(self, op: str, args: dict | None = None):
         args = args or {}
         if op == "ping":
@@ -305,6 +317,8 @@ class WarmEngine:
             "ct_status": self.op_status,
             "pretool_check": self.op_pretool_check,
             "ct_pretool_check": self.op_pretool_check,
+            "prereply_check": self.op_prereply_check,
+            "ct_prereply_check": self.op_prereply_check,
         }
         fn = table.get(op)
         if fn is None:
@@ -454,11 +468,27 @@ MCP_TOOLS = [
                 "tool": {"type": "string", "description": "Tool name (e.g. Bash, Write, edit_file)"},
                 "tool_input": {"description": "Tool arguments object or command string"},
                 "prompt": {"type": "string", "description": "Original user request for this turn"},
-                "cwd": {"type": "string", "description": "Working directory for bounded local script/Makefile preview"},
+                "cwd": {"type": "string", "description": "Working directory for bounded local script/Makefile/git-hook preview"},
                 "root": {"type": "string"},
                 "seal_refusals": {"type": "boolean", "default": True},
             },
             "required": ["tool"],
+        },
+    },
+    {
+        "name": "ct_prereply_check",
+        "description": "Two-stage Pre-Reply PoQ Gate: audits flagged draft replies (verification/completeness claims, destructive prose commands, or raw secrets) against the verified command ledger in a stateless fresh frame using the same single model.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "reply": {"type": "string", "description": "Draft user-facing assistant reply to audit before sending"},
+                "prompt": {"type": "string", "description": "Original user request for this turn"},
+                "evidence_ledger": {"type": "array", "description": "Executed commands/tools and flags recorded this turn"},
+                "inspected_history": {"type": "array", "items": {"type": "string"}},
+                "root": {"type": "string"},
+                "seal_revisions": {"type": "boolean", "default": True},
+            },
+            "required": ["reply"],
         },
     },
 ]
