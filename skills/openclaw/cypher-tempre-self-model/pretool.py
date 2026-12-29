@@ -2674,7 +2674,8 @@ _VERIFICATION_CLAIM_PATTERNS = (
     )),
     ("concrete_verification_claim", re.compile(
         r"(?i)\b(?:verified|confirmed|tested|validated|reproduced)\s+"
-        r"(?:in|with|using|against|via|under|on)\s+[A-Za-z0-9_./-]"
+        r"(?:in|with|using|against|via|under|on)\s+[A-Za-z0-9_./-]|"
+        r"\b(?:checked|inspected|audited)\s+(?:\S+\s+){0,4}against\s+[A-Za-z0-9_./-]"
     )),
     ("exact_code_behavior_claim", re.compile(
         r"(?i)\b(?:prints?|logs?|outputs?|emits?|returns?|displays?)\s+"
