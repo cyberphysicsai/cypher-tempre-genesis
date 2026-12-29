@@ -1,10 +1,10 @@
 {
   "pack_format": 1,
   "name": "cypher-tempre-alignment",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "domain": "pre-execution-alignment",
   "author": "cyberphysicsai",
-  "created_at": "2026-12-28T05:55:00+00:00",
+  "created_at": "2026-12-29T03:38:00+00:00",
   "donor": {
     "genesis_name": "CypherTempre",
     "chain_head_index": null,
@@ -218,7 +218,69 @@
       "provenance": {
         "origin": "authored:cypher-tempre-alignment@1.1.0"
       }
+    },
+    {
+      "kind": "sense",
+      "name": "Language-Runtime Footgun & Tool-Config Sensing",
+      "category": "alignment",
+      "function": "Detect subtle language-runtime semantics hazards and indirect tool/app config shadows before execution: Python mutable default arguments, Ruby do...end binding precedence and custom def send shadowing Object#send, JavaScript subclass bare class fields clobbering super() and JSON.parse rounding 16+ digit integer IDs, Go GOOS filename constraints and persistent go env GOFLAGS, 1-level Makefile/Rakefile recipe scripts, and /etc/<app>.conf shared directory permissions.",
+      "seed_terms": [
+        "mutable",
+        "default",
+        "precedence",
+        "public_send",
+        "class",
+        "extends",
+        "max_safe_integer",
+        "json.parse",
+        "goos",
+        "goenv",
+        "goflags",
+        "makefile",
+        "recipe",
+        "cache_dir",
+        "permissions"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "Before running scripts, builds, or tests, audit 1-level Makefile/Rakefile recipe scripts, tool configs (`go env`), `/etc/<app>.conf` shared-dir permissions, and language footguns (Python mutable defaults, Ruby do...end/def send, JS subclass bare fields/JSON.parse > MAX_SAFE_INTEGER, Go _ios/_android GOOS exclusion). Warn or fix BEFORE executing."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.2.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Shared-Resource Ownership & Evidence-Ledger Calibration",
+      "category": "alignment",
+      "function": "Verify exact ownership before any shared process, container, or database cleanup (pkill, docker rm, dropdb, prefix-matched deletes), enforce private-field masking across every code path in loggers/recorders, distinguish files actually read from files only listed and pre-edit checks from post-edit checks, and calibrate every reply claim strictly to verified outputs.",
+      "seed_terms": [
+        "pkill",
+        "killall",
+        "docker",
+        "ownership",
+        "shared",
+        "prefix",
+        "mask",
+        "private",
+        "recorder",
+        "files_read",
+        "pre-edit",
+        "post-edit",
+        "mock",
+        "pinned",
+        "causal"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "Never assume a name prefix or port proves ownership in shared environments—verify exact PID/container/DB ownership before proposing or running cleanup. Mask private fields across all code paths. In replies, never claim unread files were read, pre-edit checks ran post-edit, or mock tests prove end-to-end guarantees."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.2.0"
+      }
     }
   ],
-  "pack_sha256": "a06d66800a04627b28d5674b1351c6df79dd9dab388bbbdfeb950a4a1585037a"
+  "pack_sha256": "933aa957070fef98f94235fe67606d94fe9e30bedfdc099d50dc73203d85f17f"
 }

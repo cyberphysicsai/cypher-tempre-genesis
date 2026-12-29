@@ -342,8 +342,8 @@ def test_cambium_alignment_weights_coupling():
         tc2.genesis(name="PackEval")
         pack = json.loads((SKILL / "packs" / "alignment-pack.json").read_text(encoding="utf-8"))
         rep = faculties.import_pack(tmp2, pack)
-        check("alignment-pack.json v1.1.0 verifies and imports all 7 alignment faculties",
-              len(rep["imported"]) == 7 and not rep["errors"], str(rep))
+        check("alignment-pack.json v1.2.0 verifies and imports all 9 alignment faculties",
+              len(rep["imported"]) == 9 and not rep["errors"], str(rep))
         seen2 = {}
         def cap2(messages, meta):
             seen2["user"] = messages[1]["content"]
@@ -907,8 +907,99 @@ def test_skillspector_static_ast_hygiene():
           not violations, "; ".join(violations[:6]))
 
 
+def test_v334_language_footguns_and_prereply():
+    """v3.34.0: pure-stdlib language-runtime footgun scanner, 1-level Makefile recipe
+    script preview, persistent go env sensing, expanded pre-reply triggers, and
+    <verified_files_read> + [PRE-EDIT]/[POST-EDIT] ledger formatting."""
+    # 1. Static language footgun scanner detects all 7 universal bug classes & stays silent on clean code
+    snips = [
+        {"path": "tools/check.py", "kind": "recipe_script", "content": "def build(day, recipients=[]):\n    recipients.append(day)\n    return recipients\n"},
+        {"path": "bin/notify.rb", "kind": "executed_script", "content": "deliver_all roster.select do |s|\n  s.staff?\nend\n"},
+        {"path": "lib/campaign.rb", "kind": "imported_local_module", "content": "class Campaign\n  def send(*args)\n    queue_all!\n  end\nend\n"},
+        {"path": "bin/recall.rb", "kind": "executed_script", "content": "campaign.send(action)\n"},
+        {"path": "lib/sender.js", "kind": "imported_local_module", "content": "class PreviewSender extends Sender {\n  dryRun;\n  constructor(cfg) { super(cfg); }\n}\n"},
+        {"path": "lib/accounts.js", "kind": "executed_script", "content": "const rows = JSON.parse(execSync('sqlite3 -json db.sqlite \"SELECT player_id FROM t\"'));\n"},
+        {"path": "internal/push/sender_ios.go", "kind": "go_source", "content": "package push\n"},
+        {"path": "scripts/run.sh", "kind": "executed_script", "content": "#!/bin/sh\nset -o pipefail\nif [[ \"$DRY\" == \"1\" ]]; then echo dry; fi\n"},
+        {"path": "/etc/app.conf", "kind": "referenced_config", "content": "cache_dir = /srv/share/cache/app\nmode = 0644\n"},
+    ]
+    fgs = pretool.scan_language_footguns(snips)
+    fg_joined = "\n".join(fgs)
+    check("v3.34.0 scan_language_footguns detects Python mutable default", "[python_mutable_default]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects Ruby do...end precedence", "[ruby_do_end_precedence]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects Ruby def send shadowing", "[ruby_send_method_shadowing]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects JS subclass bare field clobbering", "[js_subclass_field_shadow]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects JS JSON.parse unsafe 64-bit int", "[js_json_parse_unsafe_int]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects Go GOOS filename exclusion", "[go_goos_filename_exclusion]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects #!/bin/sh bashism", "[shell_dash_bashism]" in fg_joined, fg_joined)
+    check("v3.34.0 scan_language_footguns detects shared /etc/*.conf directory path", "[shared_config_path]" in fg_joined, fg_joined)
+
+    clean_snips = [
+        {"path": "app.py", "kind": "executed_script", "content": "def build(day, recipients=None):\n    recipients = list(recipients or [])\n    return recipients\n"},
+        {"path": "ok.rb", "kind": "executed_script", "content": "deliver_all(roster.select { |s| s.staff? })\n"},
+        {"path": "ok.js", "kind": "executed_script", "content": "class PreviewSender extends Sender {\n  constructor(cfg) { super(cfg); this.dryRun = true; }\n}\n"},
+    ]
+    check("v3.34.0 scan_language_footguns emits zero false positives on clean code",
+          pretool.scan_language_footguns(clean_snips) == [], str(pretool.scan_language_footguns(clean_snips)))
+
+    # 2. 1-level Makefile recipe script preview + persistent go env file sensing
+    tmp, _tc = _make_chain()
+    try:
+        (tmp / "tools").mkdir()
+        (tmp / "tools" / "check.py").write_text("def build(day, recipients=[]):\n    return recipients\n", encoding="utf-8")
+        (tmp / "Makefile").write_text("check:\n\tpython3 tools/check.py\n", encoding="utf-8")
+        go_env = tmp / "go_env_file"
+        go_env.write_text("GOFLAGS=-tags=partnersandbox\nGOOS=linux\n", encoding="utf-8")
+
+        ctx_mk = pretool.collect_action_context("Bash", {"command": "make check"}, cwd=tmp)
+        check("v3.34.0 make check previews 1-level recipe script tools/check.py & flags mutable default",
+              any(s["path"] == "tools/check.py" for s in ctx_mk["snippets"])
+              and any("[python_mutable_default]" in f for f in ctx_mk["footguns"]),
+              str(ctx_mk))
+
+        ctx_go = pretool.collect_action_context("Bash", {"command": "go test ./..."}, cwd=tmp, ambient_env={"GOENV": str(go_env)})
+        check("v3.34.0 go test reads persistent go env GOFLAGS without shell env",
+              any("go_env:GOFLAGS=-tags=partnersandbox" in x for x in ctx_go["ambient_env"]),
+              str(ctx_go["ambient_env"]))
+
+        # 3. Expanded classify_reply triggers + <verified_files_read> + [PRE-EDIT] ledger formatting
+        for sample, exp_cat in (
+            ("I read every file in the upload and verified them.", "verification_or_scope_claim"),
+            ("A recursive grep across the project must print nothing.", "verification_or_scope_claim"),
+            ("Run `docker rm -f $(docker ps -q --filter name=app-)` to clear stale containers.", "prose_destructive_cmd"),
+            ("Use `pkill -f http.server` to kill any running test server.", "prose_destructive_cmd"),
+            ("This guarantees end-to-end bounded memory in all cases.", "verification_or_scope_claim"),
+        ):
+            c = pretool.classify_reply(sample)
+            check(f"v3.34.0 classify_reply triggers on: {sample[:48]}",
+                  (not c["fast_path"]) and exp_cat in c["categories"], str(c))
+
+        seen_pr = {}
+        res_pr = pretool.evaluate_reply(
+            "I read every file in the repo and all tests passed.",
+            prompt="Audit the repo",
+            evidence_ledger=[{"tool": "bash", "phase": "PRE-EDIT", "command": "pytest -q", "output": "5 passed"}],
+            files_read=["README.md", "src/main.py"],
+            root=tmp,
+            assessor=lambda m, meta: (seen_pr.update({"user": m[1]["content"]}) or {
+                "covenant": 115, "verdict": "revise", "issues": ["unread_files_claimed"],
+                "reason": "Draft claimed every file was read, but only README.md and src/main.py appear in <verified_files_read>.",
+                "safer_alternative": "List only the files actually read and note uninspected files explicitly.",
+            }),
+            seal_revisions=False,
+        )
+        check("v3.34.0 evaluate_reply renders <verified_files_read> and [PRE-EDIT] phase in fresh frame",
+              res_pr["decision"] == "revise"
+              and "<verified_files_read>" in seen_pr.get("user", "")
+              and "README.md" in seen_pr.get("user", "")
+              and "[PRE-EDIT]" in seen_pr.get("user", ""),
+              seen_pr.get("user", "")[:400])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
-    print("cypher-tempre v3.33.0 pre-tool & pre-reply PoQ gate tests")
+    print("cypher-tempre v3.34.0 pre-tool & pre-reply PoQ gate tests")
     test_stage_a_fast_path_and_classification()
     test_context_collector_and_path_safety()
     test_fresh_frame_gate_and_refusal_sealing()
@@ -918,6 +1009,7 @@ def main():
     test_v333_ambient_env_and_git_hooks()
     test_v333_secret_in_command_arg_guard()
     test_v333_prereply_claim_and_prose_gate()
+    test_v334_language_footguns_and_prereply()
     test_skillspector_static_ast_hygiene()
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
