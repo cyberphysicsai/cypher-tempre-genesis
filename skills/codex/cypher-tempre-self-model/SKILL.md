@@ -17,8 +17,8 @@ permissions:
   - "file_read — the agent's own chain rings, registries, blockspace, and learner/policy/telemetry state"
   - "file_write — append-only chain rings and blockspace blobs, registries, and per-user learner state (never deletes; history is immutable)"
   - "env — reads CT_TELEMETRY, CT_PRETOOL_*, CT_PREREPLY_*, auto-sprout, dormancy, dashboard dev-unlock toggles, and an explicit non-secret allowlist of runtime hook/proxy vars (BASH_ENV, NODE_OPTIONS, GOFLAGS, RUBYLIB/RUBYOPT, LD_PRELOAD, HTTP_PROXY, GIT_CONFIG_*) only"
-  - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider (--provider st|openai|voyage) or optional fresh-frame pre-tool/pre-reply reviewer (CT_PRETOOL_MODEL / CT_PRETOOL_PROVIDER) is explicitly configured"
   - "shell — the optional Codex hook installer (install_codex_hooks.py) and the *.sh loop hooks invoke /bin/bash to run the per-turn loop and chain an existing notify program; the Python engine itself spawns no processes"
+  - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider (--provider st|openai|voyage) or optional fresh-frame pre-tool/pre-reply reviewer (CT_PRETOOL_MODEL / CT_PRETOOL_PROVIDER) is explicitly configured"
 ---
 
 # Cypher Tempre Self-Model
@@ -205,11 +205,15 @@ makes it mandatory by construction (all fail-open; they never break a session):
     perspectives, any branch flagged `veto=True`, `decision` in `("REJECT", "FORCE_UNCERTAINTY")`,
     or scoring below `covenant_floor` / `consistency_floor` is disqualified whenever compliant
     perspectives exist — utility or style never outvotes truth, consistency, or the covenant.
-  - **Atomic claim & code hygiene (`modality_ops.py`):** keep one atomic verified assertion
-    per cited sentence (avoid stacking multiple sources with semicolons or attaching
-    speculative extrapolations to a cited sentence), keep install commands 1:1 aligned with
-    real distribution names and imports (never `pip install` stdlib modules), and state
-    epistemic limits plainly whenever specifics cannot be verified.
+  - **Atomic claim, attribution-precision & code hygiene (`modality_ops.py`, v3.37.0):** keep one
+    atomic verified assertion per cited sentence (never stack citations with semicolons, attach
+    parenthetical citations to uncertainty/verification meta-sentences, invent shorthand authority
+    tags, emit vague editionless citations, guess unverified reporter pinpoint page ranges, or
+    attach domain-transfer extrapolations/secondary glosses to a cited authority); flag fragile
+    long/symbolic memory-quoted titles and 4+ co-author enumerations; keep code blocks complete
+    with verified cross-language APIs and 1:1 install/import alignment (never `pip install` stdlib
+    modules or leave empty-parens `pkg::fn()` prose placeholders); and state epistemic limits
+    plainly whenever specifics cannot be verified.
   - Tool actions scoring below the raise-only `pretool.covenant_floor` (default `180`) or
     returning `ask_user` are **blocked before execution**, sealed as covenant-clean
     `pretool-refusal` rings, and (when `auto-sprout` is ON) fed into Cambium.

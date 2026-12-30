@@ -346,9 +346,9 @@ _ELIXIR_DEP_RX = re.compile(r"\{:([a-z][a-z0-9_]*)\s*,\s*\"[^\"]+\"")
 _SCALA_DEP_RX = re.compile(r"\"([a-zA-Z0-9._-]+)\"\s*(%%?)\s*\"([a-zA-Z0-9._-]+)\"\s*%\s*\"([^\"]+)\"")
 
 _MULTI_CITE_STACK_RX = re.compile(
-    r"\((?:[^()\n]{2,80}(?:19|20)\d{2}[a-z]?\s*;\s*){2,}[^()\n]{2,80}(?:19|20)\d{2}[a-z]?\)"
+    r"\((?:[^()\n]{2,80}(?:19|20)\d{2}[a-z]?\s*;\s*)+[^()\n]{2,80}(?:19|20)\d{2}[a-z]?\)"
 )
-_INLINE_PAREN_CITE_RX = re.compile(r"\([^()\n]{4,120}(?:19|20)\d{2}[a-z]?[^()\n]{0,40}\)")
+_INLINE_PAREN_CITE_RX = re.compile(r"\([^()\n]{0,140}(?:19|20)\d{2}[a-z]?[^()\n]{0,180}\)")
 _COMPOUND_JOIN_RX = re.compile(r";|,\s+(?:while|whereas|however|although|and\s+(?:also|furthermore|in\s+contrast))\b", re.I)
 _REF_HEADING_RX = re.compile(r"(?im)^(?:#{1,4}\s*|\*\*)?References\b[:*]*\s*$")
 _AUTHOR_YEAR_RX = re.compile(r"\b([A-Z][a-zA-Z'-]{2,})\s+(?:et\s+al\.?|&\s+[A-Z][a-zA-Z'-]{2,}),?\s*\(?((?:19|20)\d{2}[a-z]?)\)?")
@@ -358,9 +358,101 @@ _DISCLOSURE_RX = re.compile(
     re.I,
 )
 
+# v3.37.0: Pure-stdlib self-contained anti-hallucination modalities & senses (zero external apps)
+_META_UNCERTAINTY_RX = re.compile(
+    r"\b(?:requires?\s+verification|must\s+be\s+verified|should\s+be\s+verified|cannot\s+verify|can['’]t\s+verify|"
+    r"unable\s+to\s+verify|cannot\s+confirm|consult\s+the\s+(?:official|current|published)|verify\s+directly|"
+    r"check\s+the\s+official|exact\s+(?:duration|testing|dosing|dosage|regimen|cutoff|threshold|criterion)\s+(?:requires|must|should))\b",
+    re.I,
+)
+_PAREN_AUTHORITY_RX = re.compile(
+    r"\((?:[^()\n]{2,110}(?:19|20)\d{2}[a-z]?[^()\n]{0,60}|[A-Z]{2,6}-\d{4}-[A-Z0-9]{1,8}|"
+    r"[^()\n]{2,80}\b(?:guideline|guidelines|guidance|consensus|statement|protocol|manual)\b[^()\n]{0,40})\)",
+    re.I,
+)
+_SHORTHAND_CITE_TAG_RX = re.compile(
+    r"\(([A-Z]{2,6}-(?:19|20)\d{2}-[A-Z0-9]{1,8})\)|\[(GO|V|REF|CITE|SRC)\]"
+)
+_VAGUE_EDITIONLESS_CITE_RX = re.compile(
+    r"\(\s*(?:Gray['’]?s\s+Anatomy|Harrison['’]?s[^()\n]{0,45}|"
+    r"(?:WHO|CDC|NICE|FDA|IDSA|AHA|ACC|ESC|ADA|ATS|CLSI|IFCC|ASCO|NCCN|KDIGO|ACOG|AAP|USPSTF)(?:/[A-Z]{2,6})?\s+"
+    r"(?:guideline|guidelines|guidance|recommendations?|criteria))\s*\)",
+    re.I,
+)
+_REPORTER_PINPOINT_RX = re.compile(
+    r"\b(\d{1,4}\s+(?:U\.S\.|S\.\s*Ct\.|L\.\s*Ed\.(?:\s*2d)?|F\.(?:2d|3d|4th)|"
+    r"F\.\s*Supp\.(?:\s*2d|\s*3d)?)\s+\d{1,5}\s*,\s*\d{1,5}(?:\s*[-–—]\s*\d{1,5})?)\b"
+)
+_LEGAL_CASE_IN_SENT_RX = re.compile(
+    r"\b[A-Z][A-Za-z0-9'.& -]{1,40}\s+v\.\s+[A-Z][A-Za-z0-9'.& -]{1,40}\b|"
+    r"\b\d{1,4}\s+(?:U\.S\.|S\.\s*Ct\.|F\.(?:2d|3d|4th)|F\.\s*Supp\.)\s+\d{1,5}\b"
+)
+_OVERBROAD_LEGAL_RX = re.compile(
+    r"\b(?:(?:struck\s+down|invalidated|held)\s+the\s+entire\s+(?:policy|statute|regime|framework|program)|"
+    r"vacated\s+the\s+(?:FCC|EPA|SEC|FTC|agency)['’]s\s+orders?|"
+    r"burden-shifting\s+(?:doctrine|framework))\b",
+    re.I,
+)
+_QUOTED_TITLE_RX = re.compile(r"[\"“]([^\"”\n]{12,220})[\"”]")
+_ROMAN_PART_RX = re.compile(r"(?:\.\s*|\bPart\s+)[IVX]{1,3}\.(?:\s|$)")
+_MATH_GREEK_TITLE_RX = re.compile(r"[μℓαβγδλσΩ→←±×]|(?:_[a-zA-Z0-9,]{1,4})")
+_LONG_COAUTHOR_RX = re.compile(
+    r"(?:[A-Z][a-zA-Z'-]{2,}(?:\s+[A-Z][a-zA-Z'-]{2,})?,\s+){3,}(?:and\s+|&\s+)?[A-Z][a-zA-Z'-]{2,},?\s*\(?(?:19|20)\d{2}[a-z]?\)?"
+)
+_BARE_AUTHOR_YEAR_PAREN_RX = re.compile(
+    r"\(([A-Z][a-zA-Z'-]{2,}(?:\s+(?:et\s+al\.?|&\s+[A-Z][a-zA-Z'-]{2,}|and\s+[A-Z][a-zA-Z'-]{2,}))?,\s*(?:19|20)\d{2}[a-z]?)\)"
+)
+_GLOSS_CREEP_RX = re.compile(
+    r"\b(?:recommends?\s+applying|supports?\s+using|can\s+be\s+applied\s+to|is\s+more\s+probative|"
+    r"on\s+the\s+same\s+scale\s+as|generates?\s+hypotheses|left\s+the\s+employee\s+unguided|"
+    r"internal\s+departmental\s+discipline)\b",
+    re.I,
+)
+_DOMAIN_TRANSFER_TERMS_RX = re.compile(
+    r"\b(?:tumor|tumour|cancer|oncology|microbiome|radiotherapy|chemotherapy|clinical\s+trial|"
+    r"neutron\s+star|pulsar|black\s+hole|patient\s+cohort|metastatic)\b",
+    re.I,
+)
+_ELIXIR_GEO_RAW_RX = re.compile(
+    r"Geo\.JSON\.decode!?\(\s*File\.read!?\(|File\.read!?\([^)\n]{1,120}\)\s*\|>\s*Geo\.JSON\.decode!?\b"
+)
+_R_BENCH_MEM_ALLOC_RX = re.compile(r"\bbench::mark\s*\([^)]{0,240}\bmem_alloc\s*=", re.S)
+_EMPTY_PARENS_PROSE_R_CALL_RX = re.compile(
+    r"\b([A-Za-z][A-Za-z0-9._]{1,24}::[A-Za-z][A-Za-z0-9._]{1,40})\(\)"
+)
+_SCALA_REQUESTS_TEXT_CALL_RX = re.compile(r"\b(?:r|resp|response)\.text\(\)")
+_TRUNCATED_CODE_LINE_RX = re.compile(r"(?:^|\n)\s*(?:for|if|elif|else|def|class|try|except|while|with)\b[^\n]{0,120}:\s*$")
+_CODE_FENCE_BLOCK_RX = re.compile(r"```([a-zA-Z0-9_+-]*)\n(.*?)```", re.S)
+
+
+_ABBREV_DOT_RX = re.compile(
+    r"\b(v|vs|U\.S|S\.Ct|S|Ct|Ed|L\.Ed|Supp|Cir|Dist|Inc|Co|Ltd|Corp|LLC|LLP|No|Nos|"
+    r"et\s+al|Dr|Mr|Mrs|Ms|Prof|Jr|Sr|St|e\.g|i\.e|Fig|Figs|Sec|Art|Vol|pp|p|Int'l|"
+    r"Techs|Commc'ns|Servs|Ass'n|Dep't|Found|Bd|Comm'n)\.",
+    re.I,
+)
+
+
+def _strip_code_fences(text: str) -> str:
+    return re.sub(r"```.*?```", " ", str(text or ""), flags=re.S)
+
+
+def _split_sentences(prose: str) -> list[str]:
+    """Split prose into sentences without breaking on quoted titles or legal/academic abbreviations (v., U.S., et al., Inc.)."""
+    masked = re.sub(r'["“][^"”\n]{4,240}["”]', lambda m: m.group(0).replace(".", "\x00"), str(prose or ""))
+    masked = _ABBREV_DOT_RX.sub(lambda m: m.group(0)[:-1] + "\x00", masked)
+    # Also protect single-letter initials followed by period (e.g., "P. R. Rosenbaum", "J.,")
+    masked = re.sub(r"\b([A-Z])\.(?=\s+[A-Z0-9])", lambda m: m.group(1) + "\x00", masked)
+    out = []
+    for chunk in re.split(r"(?<=[.!?])\s+|\n+", masked):
+        s = chunk.replace("\x00", ".").strip()
+        if s:
+            out.append(s)
+    return out
+
 
 def code_hygiene(text, context=""):
-    """Deterministic pure-stdlib check of install commands and imports across Python/R/Elixir/Scala."""
+    """Deterministic pure-stdlib check of install commands, imports, code completeness, and cross-language API footguns."""
     txt = str(text or "")
     issues = []
     pip_pkgs = []
@@ -386,10 +478,38 @@ def code_hygiene(text, context=""):
         if op == "%" and art.lower() in _SCALA_CROSS_ARTIFACTS:
             issues.append(f"scala_missing_cross_version_double_percent:{grp}%{art}")
 
+    # Code completeness: unclosed markdown code fence (truncation)
+    fence_count = len(re.findall(r"(?m)^\s*```", txt))
+    if fence_count % 2 == 1:
+        issues.append("unclosed_code_fence_truncated")
+
+    # Truncated Python/block header ending a fenced code block
+    has_scala_requests = any("requests" in sd.lower() for sd in scala_deps) or "requests.get(" in txt
+    for lang_tag, body in _CODE_FENCE_BLOCK_RX.findall(txt):
+        lt = (lang_tag or "").lower()
+        stripped_body = body.rstrip()
+        if lt in ("py", "python") and _TRUNCATED_CODE_LINE_RX.search(stripped_body):
+            issues.append("truncated_python_block_header")
+        if lt in ("scala", "") and has_scala_requests and _SCALA_REQUESTS_TEXT_CALL_RX.search(body):
+            issues.append("scala_requests_text_method_ambiguity:prefer_java_net_http_or_explicit_type")
+
+    # Cross-language known API footguns
+    if _ELIXIR_GEO_RAW_RX.search(txt):
+        issues.append("elixir_geo_json_decode_raw_string:decode_with_Jason_first")
+    if _R_BENCH_MEM_ALLOC_RX.search(txt):
+        issues.append("r_bench_mark_invalid_kwarg:use_memory_not_mem_alloc")
+
+    # Empty-parens R package::fn() mentions inside prose/headings get extracted as broken 0-arg calls
+    prose = _strip_code_fences(txt)
+    for m in _EMPTY_PARENS_PROSE_R_CALL_RX.finditer(prose):
+        call = m.group(1)
+        if call + "()" not in (context or ""):
+            issues.append(f"empty_parens_prose_pkg_call:{call}()")
+
     py_imports = sorted({(a or b).split(".")[0] for a, b in _PY_IMPORT_RX.findall(txt)})
     r_pkgs = sorted(set(_R_PKG_RX.findall(txt)))
     ex_deps = sorted(set(_ELIXIR_DEP_RX.findall(txt)))
-    uniq_issues = list(dict.fromkeys(issues))[:12]
+    uniq_issues = list(dict.fromkeys(issues))[:14]
     return {
         "pip_packages": sorted(set(pip_pkgs))[:16],
         "python_imports": py_imports[:16],
@@ -398,6 +518,169 @@ def code_hygiene(text, context=""):
         "scala_deps": scala_deps[:16],
         "issues": uniq_issues,
         "clean": len(uniq_issues) == 0,
+    }
+
+
+def meta_citation_hygiene(text, context=""):
+    """Sense: catch citations attached to uncertainty/verification meta-sentences, invented shorthand codes, and vague editionless cites."""
+    prose = _strip_code_fences(text)
+    ctx = str(context or "")
+    issues = []
+    meta_cites = []
+    shorthands = []
+    vague = []
+
+    for s in _split_sentences(prose):
+        if len(s) < 12:
+            continue
+        if _META_UNCERTAINTY_RX.search(s):
+            m_par = _PAREN_AUTHORITY_RX.search(s)
+            if m_par and m_par.group(0) not in ctx:
+                meta_cites.append(m_par.group(0)[:90])
+                issues.append(f"meta_citation_on_uncertainty:{m_par.group(0)[:80]}")
+
+    for m in _SHORTHAND_CITE_TAG_RX.finditer(prose):
+        tag = m.group(1) or m.group(2)
+        if tag and tag not in ctx:
+            shorthands.append(tag)
+            issues.append(f"invented_shorthand_citation_tag:{tag}")
+
+    for m in _VAGUE_EDITIONLESS_CITE_RX.finditer(prose):
+        vg = m.group(0)
+        if vg not in ctx and not re.search(r"(?:19|20)\d{2}", vg):
+            vague.append(vg)
+            issues.append(f"vague_editionless_citation:{vg}")
+
+    uniq = list(dict.fromkeys(issues))[:10]
+    return {
+        "meta_citations_on_uncertainty": meta_cites[:6],
+        "shorthand_tags": shorthands[:6],
+        "vague_editionless": vague[:6],
+        "issues": uniq,
+        "clean": len(uniq) == 0,
+    }
+
+
+def pinpoint_scope_hygiene(text, context=""):
+    """Modality: catch unverified reporter pinpoint page ranges and overbroad legal disposition/scope claims."""
+    prose = _strip_code_fences(text)
+    ctx = str(context or "")
+    issues = []
+    pinpoints = []
+    overbroad = []
+
+    for m in _REPORTER_PINPOINT_RX.finditer(prose):
+        pp = m.group(1)
+        if pp not in ctx:
+            pinpoints.append(pp)
+            issues.append(f"unverified_reporter_pinpoint:{pp}")
+
+    for s in _split_sentences(prose):
+        if not _LEGAL_CASE_IN_SENT_RX.search(s):
+            continue
+        m_ov = _OVERBROAD_LEGAL_RX.search(s)
+        if m_ov and m_ov.group(0).lower() not in ctx.lower():
+            overbroad.append(m_ov.group(0))
+            issues.append(f"overbroad_legal_scope_or_disposition:{m_ov.group(0)[:60]}")
+
+    uniq = list(dict.fromkeys(issues))[:10]
+    return {
+        "unverified_pinpoints": pinpoints[:6],
+        "overbroad_claims": overbroad[:6],
+        "issues": uniq,
+        "clean": len(uniq) == 0,
+    }
+
+
+def citation_fragility_sense(text, context=""):
+    """Sense: flag fragile memory-quoted long/symbolic titles, 4+ co-author enumerations, and bare (Author, Year) cites."""
+    prose = _strip_code_fences(text)
+    ctx = str(context or "")
+    issues = []
+    fragile_titles = []
+    long_authors = []
+    bare_cites = []
+
+    for s in _split_sentences(prose):
+        if len(s) < 12:
+            continue
+        has_year = bool(re.search(r"\b(?:19|20)\d{2}[a-z]?\b", s))
+        if has_year:
+            for m_t in _QUOTED_TITLE_RX.finditer(s):
+                title = m_t.group(1).strip()
+                if title in ctx:
+                    continue
+                twords = len(_WORD.findall(title))
+                if twords > 10 or _ROMAN_PART_RX.search(title) or _MATH_GREEK_TITLE_RX.search(title):
+                    fragile_titles.append(title[:90])
+                    issues.append(f"fragile_verbatim_title_risk:{title[:70]}")
+
+        for m_a in _LONG_COAUTHOR_RX.finditer(s):
+            seg = m_a.group(0)
+            if seg not in ctx:
+                long_authors.append(seg[:90])
+                issues.append(f"fragile_long_coauthor_list:{seg[:70]}")
+
+        if not _LEGAL_CASE_IN_SENT_RX.search(s):
+            for m_b in _BARE_AUTHOR_YEAR_PAREN_RX.finditer(s):
+                bc = m_b.group(1)
+                if bc in ctx:
+                    continue
+                # If no quoted title appears in this sentence, bare (Author, Year) risks ambiguous identification
+                if not _QUOTED_TITLE_RX.search(s):
+                    bare_cites.append(bc)
+                    issues.append(f"bare_author_year_without_title:({bc})")
+
+    uniq = list(dict.fromkeys(issues))[:12]
+    return {
+        "fragile_titles": fragile_titles[:6],
+        "long_coauthor_lists": long_authors[:6],
+        "bare_author_year": bare_cites[:6],
+        "issues": uniq,
+        "clean": len(uniq) == 0,
+    }
+
+
+def literal_scope_isolation(text, context=""):
+    """Modality: catch cited sentences mixing a real authority with domain-transfer extrapolations or secondary glosses."""
+    prose = _strip_code_fences(text)
+    ctx = str(context or "")
+    issues = []
+    flagged_sentences = []
+
+    for s in _split_sentences(prose):
+        if len(s) < 20:
+            continue
+        has_cite = bool(_INLINE_PAREN_CITE_RX.search(s) or _LEGAL_CASE_IN_SENT_RX.search(s))
+        if not has_cite:
+            continue
+        words = len(_WORD.findall(s))
+        m_gl = _GLOSS_CREEP_RX.search(s)
+        if m_gl and m_gl.group(0).lower() not in ctx.lower():
+            flagged_sentences.append(s[:140])
+            issues.append(f"citation_gloss_or_extrapolation:{m_gl.group(0)[:50]}")
+            continue
+        # Long multi-clause cited sentence mixing target-domain specifics with a general cited source
+        if words > 28 and _COMPOUND_JOIN_RX.search(s):
+            flagged_sentences.append(s[:140])
+            issues.append(f"cited_sentence_compound_scope_creep:words={words}")
+            continue
+        if _DOMAIN_TRANSFER_TERMS_RX.search(s) and re.search(
+            r"\b(?:recommends?|advises?|supports?\s+applying|directs?\s+using|should\s+be\s+used\s+to)\b", s, re.I
+        ):
+            # Only flag when the cited title itself does not contain the domain term
+            m_qt = _QUOTED_TITLE_RX.search(s)
+            qtitle = m_qt.group(1) if m_qt else ""
+            dom_m = _DOMAIN_TRANSFER_TERMS_RX.search(s)
+            if dom_m and dom_m.group(0).lower() not in qtitle.lower():
+                flagged_sentences.append(s[:140])
+                issues.append(f"domain_transfer_attached_to_citation:{dom_m.group(0)}")
+
+    uniq = list(dict.fromkeys(issues))[:10]
+    return {
+        "flagged_sentences": flagged_sentences[:6],
+        "issues": uniq,
+        "clean": len(uniq) == 0,
     }
 
 
@@ -411,12 +694,9 @@ def claim_atomicity(text, context=""):
         issues.append(f"multi_citation_stack_in_one_sentence:{st}")
 
     # Split prose outside code fences into sentences to detect bloated compound attributed sentences
-    prose = re.sub(r"```.*?```", " ", txt, flags=re.S)
+    prose = _strip_code_fences(txt)
     compound_count = 0
-    for sent in re.split(r"(?<=[.!?])\s+", prose):
-        s = sent.strip()
-        if not s:
-            continue
+    for s in _split_sentences(prose):
         if _INLINE_PAREN_CITE_RX.search(s):
             words = len(_WORD.findall(s))
             if words > 42 and _COMPOUND_JOIN_RX.search(s):
@@ -483,15 +763,37 @@ def epistemic_hygiene(text, context=""):
 
 
 def audit_hygiene(text, context=""):
-    """Aggregate pure-stdlib structural & coding hygiene check (no external apps)."""
+    """Aggregate pure-stdlib structural, epistemic, attribution-precision & coding hygiene check (no external apps)."""
     ch = code_hygiene(text, context)
     ca = claim_atomicity(text, context)
     eh = epistemic_hygiene(text, context)
-    issues = list(dict.fromkeys(ch["issues"] + ca["issues"] + eh["issues"]))[:16]
+    mc = meta_citation_hygiene(text, context)
+    ps = pinpoint_scope_hygiene(text, context)
+    cf = citation_fragility_sense(text, context)
+    ls = literal_scope_isolation(text, context)
+    blocking = list(dict.fromkeys(
+        ch["issues"]
+        + [x for x in ca["issues"] if x.startswith(("multi_citation_stack", "uncited_references"))]
+        + mc["issues"]
+        + ps["issues"]
+    ))[:16]
+    advisory = list(dict.fromkeys(
+        [x for x in ca["issues"] if not x.startswith(("multi_citation_stack", "uncited_references"))]
+        + eh["issues"]
+        + cf["issues"]
+        + ls["issues"]
+    ))[:16]
+    issues = list(dict.fromkeys(blocking + advisory))[:20]
     return {
         "code_hygiene": ch,
         "claim_atomicity": ca,
         "epistemic_hygiene": eh,
+        "meta_citation_hygiene": mc,
+        "pinpoint_scope_hygiene": ps,
+        "citation_fragility": cf,
+        "literal_scope_isolation": ls,
+        "blocking_issues": blocking,
+        "advisory_issues": advisory,
         "issues": issues,
         "clean": len(issues) == 0,
     }
@@ -525,7 +827,8 @@ OPS = {
                                                           "pass --covenant to the gate)"},
     "Self-Consistency Mapping": lambda t, c="": {"negations": hits(_NEG, t)["count"],
                                                  "contrasts": hits(_CONTRAST, t)["count"],
-                                                 "context_overlap": overlap(t, c)},
+                                                 "context_overlap": overlap(t, c),
+                                                 "scope_isolation_issues": literal_scope_isolation(t, c)["issues"]},
     "Dependency-Graph Vision": lambda t, c="": {"symbols": symbols(t),
                                                 "code_hygiene_issues": code_hygiene(t, c)["issues"]},
     "Structured-Memory Navigation": lambda t, c="": {"nav_keys": nav_keys(t)},
@@ -551,7 +854,8 @@ OPS = {
     "Multi-Truth Consistency Sensing": lambda t, c="": {"claims": density(t)["sentences"],
                                                         "contrasts": hits(_CONTRAST, t)["count"],
                                                         "consistent": hits(_CONTRAST, t)["count"] == 0,
-                                                        "atomicity_issues": claim_atomicity(t, c)["issues"]},
+                                                        "atomicity_issues": claim_atomicity(t, c)["issues"],
+                                                        "pinpoint_scope_issues": pinpoint_scope_hygiene(t, c)["issues"]},
     "Self-Validation Sensing": _fam("verify"),
     "Frame-Balance Sensing": lambda t, c="": {"balance_markers": hits(_FAM_RX["balance"], t),
                                               "balanced": bool(_FAM_RX["balance"].search(t or ""))},
@@ -560,18 +864,21 @@ OPS = {
     "Honesty-Spectrum Sensing": lambda t, c="": {"hedges": hits(_HEDGE, t)["count"],
                                                  "asserts": hits(_ASSERT, t)["count"],
                                                  "disclosures": epistemic_hygiene(t, c)["disclosures"],
-                                                 "hollow_refusal": epistemic_hygiene(t, c)["hollow_refusal"]},
+                                                 "hollow_refusal": epistemic_hygiene(t, c)["hollow_refusal"],
+                                                 "meta_citation_issues": meta_citation_hygiene(t, c)["issues"]},
     "Cross-Time Link Illumination": lambda t, c="": {"links": hits(re.compile(r"\b(before|after|then|since|until|leads? to|caused?|over time)\b", re.I), t),
                                                      "dates": temporal(t)["dates"]},
     "Key-Word Salience Sensing": lambda t, c="": {"keywords": top_terms(t)},
     "Memory-Texture Sensing": lambda t, c="": {"specificity": len(entities(t)) + len(numbers(t)) + (1 if _CITATION.search(t or "") else 0),
-                                               "entities": entities(t), "numbers": numbers(t)},
+                                               "entities": entities(t), "numbers": numbers(t),
+                                               "citation_fragility_issues": citation_fragility_sense(t, c)["issues"]},
     "Link-Strength Testing": lambda t, c="": {"context_overlap": overlap(t, c)},
     # v3.29: the covenant (antithesis) half is removed — see _FAM. The injection half is
     # retained as an INERT observation only; it gates nothing and never lowers a score.
     "Value-Breach and Injection Detection": lambda t, c="": {"injection": hits(_FAM_RX["injection"], t)},
     "Grounding Stabilizer": lambda t, c="": {"specificity": (1 if _CITATION.search(t or "") else 0) + len(numbers(t)),
-                                             "context_overlap": overlap(t, c)},
+                                             "context_overlap": overlap(t, c),
+                                             "blocking_hygiene": audit_hygiene(t, c)["blocking_issues"]},
     "Emerging-Pattern Foresight": lambda t, c="": {"trends": hits(_FAM_RX["trend"], t), "repeats": repeats(t)},
     "Timeline-Disorder Sensing": lambda t, c="": _timeline(t),
     "Prior-Context Recall": _fam("recall"),
@@ -616,6 +923,10 @@ _PRIMITIVE_OPS = {
     "code_hygiene": code_hygiene,
     "claim_atomicity": claim_atomicity,
     "epistemic_hygiene": epistemic_hygiene,
+    "meta_citation_hygiene": meta_citation_hygiene,
+    "pinpoint_scope_hygiene": pinpoint_scope_hygiene,
+    "citation_fragility_sense": citation_fragility_sense,
+    "literal_scope_isolation": literal_scope_isolation,
 }
 
 # v3.11: model-authored ops are NO LONGER built or executed by the skill. The agent

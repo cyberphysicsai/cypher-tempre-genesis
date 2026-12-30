@@ -1,5 +1,41 @@
 # Changelog
 
+## v3.37.0 - 2026-12-30
+
+Five new self-contained, pure-stdlib anti-hallucination modalities and senses forged from
+HalluHard closed-book error forensics — zero external apps, zero external verifiers, and
+`< 0.5 ms` fast-path preservation on benign replies.
+
+### Added
+- **Meta-Citation & Shorthand-Tag Hygiene Sense (`modality_ops.meta_citation_hygiene`, `pretool.py`).**
+  - Deterministically flags parenthetical citations attached to uncertainty/verification meta-sentences
+    (e.g., claiming a source says its own criterion requires verification), invented shorthand
+    authority codes (e.g., `(ORG-2016-AB)` / `[GO]`), and vague editionless citations (e.g.,
+    `(WHO guidelines)`, `(Gray's Anatomy)`).
+- **Pinpoint & Procedural-Precision Modality (`modality_ops.pinpoint_scope_hygiene`, `pretool.py`).**
+  - Deterministically flags unverified reporter pinpoint page ranges not supplied by user context
+    and overbroad legal disposition/scope claims inside cited legal sentences.
+  - Tightens `claim_atomicity` multi-citation stacking to catch 2+ semicolon-stacked citations in
+    one parenthetical.
+- **Verbatim-Title & Author-List Fragility Sense (`modality_ops.citation_fragility_sense`).**
+  - Surfaces fragile memory-quoted paper titles (> 10 words, Roman-numeral series parts, or
+    math/Greek symbols), 4+ named co-author enumerations, and bare `(Author, Year)` citations
+    lacking a full title.
+- **Domain-Transfer & Literal-Gloss Separation Modality (`modality_ops.literal_scope_isolation`).**
+  - Surfaces cited sentences that attach secondary glosses, long compound clauses, or target-domain
+    extrapolations onto a general canonical reference so literal attribution stays isolated from
+    conceptual synthesis.
+- **Coding Completeness & Cross-Language API Coherence (`modality_ops.code_hygiene`, `pretool.py`).**
+  - Detects unclosed/truncated markdown code fences, truncated Python block headers, empty-parens
+    `pkg::fn()` prose placeholders that extractors misread as zero-arg calls, Elixir `Geo.JSON.decode`
+    on raw file strings, R `bench::mark(mem_alloc=...)` kwarg drift, and Scala `requests` `.text()`
+    ambiguity.
+- **Registry & Primitive Integration (`modality_ops.py`).**
+  - Registered all four new ops in `_PRIMITIVE_OPS`, wired them into `Honesty-Spectrum Sensing`,
+    `Multi-Truth Consistency Sensing`, `Memory-Texture Sensing`, `Self-Consistency Mapping`, and
+    `Grounding Stabilizer`, and exposed separated `blocking_issues` vs. `advisory_issues` on
+    `audit_hygiene(...)`.
+
 ## v3.36.0 - 2026-12-30
 
 Self-contained anti-hallucination and PoQ conscience enforcement built strictly inside the

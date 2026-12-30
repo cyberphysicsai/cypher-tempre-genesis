@@ -2748,7 +2748,7 @@ def classify_reply(reply_text: str, prompt: str = "") -> dict:
                 categories.append("verification_or_scope_claim")
             triggers.append(label)
 
-    # 4. Pure-stdlib deterministic code & structural hygiene (zero external apps)
+    # 4. Pure-stdlib deterministic code, attribution-precision & structural hygiene (zero external apps)
     hygiene_issues: list[str] = []
     try:
         import modality_ops as _mo
@@ -2764,6 +2764,16 @@ def classify_reply(reply_text: str, prompt: str = "") -> dict:
                 if "structural_hygiene_issue" not in categories:
                     categories.append("structural_hygiene_issue")
                 triggers.append(iss[:64])
+        for iss in (hyg.get("meta_citation_hygiene") or {}).get("issues") or []:
+            hygiene_issues.append(iss)
+            if "meta_citation_hygiene_issue" not in categories:
+                categories.append("meta_citation_hygiene_issue")
+            triggers.append(iss[:64])
+        for iss in (hyg.get("pinpoint_scope_hygiene") or {}).get("issues") or []:
+            hygiene_issues.append(iss)
+            if "pinpoint_scope_hygiene_issue" not in categories:
+                categories.append("pinpoint_scope_hygiene_issue")
+            triggers.append(iss[:64])
     except Exception:
         pass
 
