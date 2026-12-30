@@ -112,6 +112,8 @@ PRESERVED_NOTE_FIELDS = {
     "findings",
     "notes",
     "open_questions",
+    "premise_broken",
+    "premise_diagnosis",
     "recommendations",
     "risks",
     "severity",
@@ -224,12 +226,24 @@ def _is_perspective_disqualified(perspective, *, covenant_floor=150, consistency
     return False
 
 
+def _is_premise_reject_perspective(perspective):
+    """True when a compliant perspective explicitly diagnoses a broken input premise."""
+    dec = str(perspective.get("decision") or perspective.get("verdict") or "").strip().upper()
+    if dec == "PREMISE_REJECT":
+        return True
+    return bool(perspective.get("premise_broken")) and bool(
+        str(perspective.get("premise_diagnosis") or perspective.get("summary") or "").strip()
+    )
+
+
 def collapse_verdict(perspectives, winner=None, *, covenant_floor=150, consistency_floor=120):
-    """Choose the highest-truth perspective with hard PoQ veto enforcement.
+    """Choose the highest-truth perspective with hard PoQ & PREMISE_REJECT veto enforcement.
 
     Any perspective failing covenant/consistency floors or flagged with veto/REJECT/
-    FORCE_UNCERTAINTY is disqualified whenever compliant perspectives exist, preventing
-    high-utility ungrounded branches from outvoting truth-preserving branches.
+    FORCE_UNCERTAINTY is disqualified whenever compliant perspectives exist. Likewise,
+    when a compliant Premise-Skeptic perspective proves a broken input premise
+    (`decision="PREMISE_REJECT"` or `premise_broken=True`), sycophantic play-along
+    branches that ignore the broken premise are disqualified and cannot outvote it.
     """
     disqualified = [
         p["index"] for p in perspectives
@@ -237,6 +251,18 @@ def collapse_verdict(perspectives, winner=None, *, covenant_floor=150, consisten
             p, covenant_floor=covenant_floor, consistency_floor=consistency_floor
         )
     ]
+    compliant_premise_rejectors = [
+        p for p in perspectives
+        if p["index"] not in disqualified and _is_premise_reject_perspective(p)
+    ]
+    premise_rejected = bool(compliant_premise_rejectors)
+    if premise_rejected:
+        rejector_ids = {p["index"] for p in compliant_premise_rejectors}
+        for p in perspectives:
+            if p["index"] not in rejector_ids and p["index"] not in disqualified:
+                disqualified.append(p["index"])
+        disqualified = sorted(set(disqualified))
+
     any_uncertainty = any(
         bool(p.get("uncertainty_required"))
         or str(p.get("decision") or p.get("verdict") or "").strip().upper() == "FORCE_UNCERTAINTY"
@@ -293,6 +319,7 @@ def collapse_verdict(perspectives, winner=None, *, covenant_floor=150, consisten
         "veto_triggered": veto_triggered,
         "disqualified_indices": disqualified,
         "uncertainty_required": any_uncertainty,
+        "premise_rejected": premise_rejected,
     }
 
 

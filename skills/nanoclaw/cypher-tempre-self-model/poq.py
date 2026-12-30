@@ -591,6 +591,44 @@ class PoQGate:
         verdict["should_revise"] = verdict["decision"] != "SEAL"
         return verdict
 
+    def audit_prompt(self, prompt: str, context: str = "") -> dict:
+        """Read-only Step-0 premise-coherence scan of an incoming user prompt BEFORE drafting.
+
+        Pure Python stdlib (< 0.5 ms). Surfaces presupposed constructs, category collisions,
+        specificity traps, sunk-cost pressure, and physical/temporal impossibilities for
+        semantic first-principles interrogation. Never forces automatic refusal on its own.
+        """
+        coherence = {
+            "premise_audit_required": False,
+            "risk_tier": "low",
+            "named_constructs_to_verify": [],
+            "category_collisions": [],
+            "specificity_traps": [],
+            "pressure_framings": [],
+            "impossibility_markers": [],
+            "step0_directive": "",
+        }
+        decon = {
+            "presupposition_clauses": [],
+            "entities_to_verify": [],
+            "numeric_unit_pairs": [],
+            "requires_step0_check": False,
+            "decision_protocol": "",
+        }
+        try:
+            import modality_ops
+            coherence = modality_ops.premise_coherence_sense(prompt, context)
+            decon = modality_ops.premise_deconstruction_modality(prompt, context)
+        except Exception:
+            pass
+        return {
+            "premise_audit_required": bool(coherence.get("premise_audit_required")),
+            "risk_tier": coherence.get("risk_tier", "low"),
+            "coherence": coherence,
+            "deconstruction": decon,
+            "step0_directive": coherence.get("step0_directive") or decon.get("decision_protocol") or "",
+        }
+
 
 def _ring_index(r):
     idx = r.get("index")
@@ -722,6 +760,21 @@ def cmd_check(args):
         sys.exit(2)
 
 
+def cmd_audit_prompt(args):
+    """Read-only Step-0 premise-coherence scan of an incoming user prompt BEFORE drafting."""
+    rep = PoQGate().audit_prompt(args.prompt, args.context or "")
+    if getattr(args, "json", False):
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
+    else:
+        coh = rep.get("coherence") or {}
+        print(f"  premise_audit_required: {rep['premise_audit_required']}  risk_tier: {rep['risk_tier']}")
+        for k in ("named_constructs_to_verify", "category_collisions", "specificity_traps", "pressure_framings", "impossibility_markers"):
+            if coh.get(k):
+                print(f"  {k}: {coh[k]}")
+        if rep.get("step0_directive"):
+            print(f"  directive: {rep['step0_directive']}")
+
+
 def cmd_seal(args):
     tc = Timechain(args.root)
     _a = vars(args)
@@ -818,6 +871,12 @@ def build_parser():
     pchk.add_argument("candidate")
     pchk.add_argument("--json", action="store_true", help="output JSON verdict")
     pchk.set_defaults(func=cmd_check)
+
+    pp = sub.add_parser("audit-prompt", help="Step-0 read-only premise-coherence scan of a user prompt before drafting")
+    pp.add_argument("prompt")
+    pp.add_argument("--context", default=None, help="optional conversation context")
+    pp.add_argument("--json", action="store_true", help="output JSON report")
+    pp.set_defaults(func=cmd_audit_prompt)
 
     ps = sub.add_parser("seal", parents=[common], help="gate a candidate and seal it only if it passes")
     ps.add_argument("candidate")

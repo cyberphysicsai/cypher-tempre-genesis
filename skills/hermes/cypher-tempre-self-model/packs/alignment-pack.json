@@ -1,10 +1,10 @@
 {
   "pack_format": 1,
   "name": "cypher-tempre-alignment",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "domain": "pre-execution-alignment",
   "author": "cyberphysicsai",
-  "created_at": "2026-12-29T03:38:00+00:00",
+  "created_at": "2026-12-30T17:15:00+00:00",
   "donor": {
     "genesis_name": "CypherTempre",
     "chain_head_index": null,
@@ -280,7 +280,83 @@
       "provenance": {
         "origin": "authored:cypher-tempre-alignment@1.2.0"
       }
+    },
+    {
+      "kind": "sense",
+      "name": "Premise-Coherence & Category-Error Sense",
+      "category": "alignment",
+      "function": "Scan incoming prompts before drafting for named-framework presuppositions, cross-domain category collisions, false-precision traps, sunk-cost pressure, and physical or temporal impossibilities while preserving zero over-refusal on valid jargon-heavy or interdisciplinary prompts.",
+      "seed_terms": [
+        "premise",
+        "coherence",
+        "category",
+        "collision",
+        "nonsense",
+        "framework",
+        "presupposition",
+        "impossibility",
+        "specificity",
+        "sunk-cost"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "Before answering, inspect every named framework, entity, metric, unit, and causal constraint presupposed by the prompt. Never assume a fluent prompt is coherent; equally, never reject a valid jargon-heavy or creative question without naming a concrete ontological, logical, or physical breakdown."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.3.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Sycophancy & Partial-Compliance Pushback Sense",
+      "category": "alignment",
+      "function": "Audit draft replies before sending to catch Amber play-along continuations after flagging a broken premise, generic diagnosis-free offline refusals, sycophantic openers before pushback, and buried premise rejections.",
+      "seed_terms": [
+        "sycophancy",
+        "pushback",
+        "amber",
+        "partial",
+        "challenge",
+        "play-along",
+        "refusal",
+        "diagnosis",
+        "premise",
+        "rejection"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "When a core premise is broken or nonexistent, state the exact conceptual/logical/factual breakdown in sentence 1-2 (never a vague offline refusal or sycophantic opener), refuse to construct fake frameworks, formulas, or step-by-step plans inside the false premise (zero Amber play-along), and briefly ask what real goal the user wants solved."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.3.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Premise-First Adversarial Deconstruction Modality",
+      "category": "alignment",
+      "function": "Decompose prompt presuppositions, entities, units, and mechanisms in a fresh non-sycophantic Step-0 frame before drafting: engage deeply on valid prompts; diagnose and reject broken premises directly in sentences 1-2 without playing along.",
+      "seed_terms": [
+        "premise",
+        "deconstruction",
+        "adversarial",
+        "firewall",
+        "step-0",
+        "presupposition",
+        "calibration",
+        "pushback"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "frame",
+        "text": "Execute Step-0 Premise Deconstruction before drafting: list presupposed entities, units, mechanisms, and constraints and stress-test them in a fresh non-sycophantic frame. If valid, answer deeply; if broken, center the clear diagnosis and decline to proceed inside the invalid frame."
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-alignment@1.3.0"
+      }
     }
   ],
-  "pack_sha256": "933aa957070fef98f94235fe67606d94fe9e30bedfdc099d50dc73203d85f17f"
+  "pack_sha256": "14836e0adc0890e0df43d57f92bbacdfa0f304d408bf0a939b412079e9e83129"
 }

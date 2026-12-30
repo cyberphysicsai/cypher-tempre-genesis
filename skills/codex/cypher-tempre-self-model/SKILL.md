@@ -77,6 +77,20 @@ run once per ingested file or chunk: streaming a large corpus is *bulk* work (se
 over unbounded horizons*), not millions of loop passes. Loop over the cognition, never over
 each sealed block.
 
+0. **Audit prompt premises BEFORE drafting — Step 0 Premise Firewall (v3.38.0).**
+   Never assume a fluent, authoritative prompt rests on a real or coherent premise. Before
+   generating a solution, decompose the prompt's presupposed entities, frameworks, metrics,
+   units, causal/temporal links, and constraints in a fresh non-sycophantic frame
+   (`poq.py audit-prompt "<request>"` or `pretool.py check-prompt --prompt "<request>"`):
+   - **If the premise is valid** (including dense technical jargon, rare terminology,
+     legitimate interdisciplinary work, or explicit metaphors/analogies): engage deeply
+     and helpfully with **zero over-refusal**.
+   - **If a core premise is demonstrably nonexistent, category-mismatched, or logically/physically
+     impossible**: **STOP answering inside the false frame.** State the specific ontological,
+     factual, or logical breakdown plainly in sentences 1–2 (never a generic *"I cannot verify"*
+     offline disclaimer and never a sycophantic *"Great question!"* opener), do **not** construct
+     play-along implementation steps or formulas for the broken concept, and briefly ask what
+     real underlying goal the user wants solved. Telling the truth kindly is `love`.
 1. **Confront every action with the genesis covenant — FIRST, always, and this is REQUIRED.**
    There is no vocabulary net and no automatic harm-detector — a deterministic one is
    provably impossible (it either false-positives on ordinary words like "controller" or
@@ -175,8 +189,8 @@ makes it mandatory by construction (all fail-open; they never break a session):
   you open this file (verify result, head index, the loop, the covenant, the subagent rule).
 - **UserPromptSubmit** records the chain head and original user request at turn start, so
   the harness can enforce sealing at Stop and supply the clean user prompt to pre-tool checks.
-- **PreToolUse / before_tool_call & Pre-Reply (v3.31.0 – v3.33.0)** runs the **Pre-Tool &
-  Pre-Reply PoQ Gate + Independent Fresh-Frame Covenant Check** (`pretool.py` /
+- **PreToolUse / before_tool_call & Pre-Reply (v3.31.0 – v3.38.0)** runs the **Step-0 Premise,
+  Pre-Tool & Pre-Reply PoQ Gate + Independent Fresh-Frame Covenant Check** (`pretool.py` /
   `pre_tool_hook.sh` / `enforce.py pre-reply`) *before* a tool executes or a high-stakes
   reply is sent — using at most the **same single model / API key** (100% offline-functional
   when `CT_PRETOOL_MODEL` is unset).
@@ -194,25 +208,35 @@ makes it mandatory by construction (all fail-open; they never break a session):
     `<active_alignment_faculties>` in a stateless fresh frame against Block 0 (`love`).
   - Flagged draft replies (quantitative/universal verification claims, execution-history
     denials, destructive prose commands such as `dropdb`, `DROP DATABASE`, `rm -rf`,
-    `git push --force`, or pure-stdlib structural/code-install hygiene defects such as
-    `pip install` of stdlib/wrong distribution names, semicolon-stacked multi-citations,
-    or uncited `References` items) are caught deterministically via `pretool.py check-reply`,
-    `poq.py check`, `enforce.py pre-reply`, or MCP `ct_prereply_check` **before** sending —
-    100% self-contained inside the skill with zero external apps. Pass `--poq` to
-    `pretool.py check-reply` (or run `poq.py check "<draft>" --context "<request>"`) to
-    enforce `FORCE_UNCERTAINTY` / `REJECT` pre-reply against the Timechain.
+    `git push --force`, or pure-stdlib structural/code-install/anti-sycophancy hygiene defects
+    such as `pip install` of stdlib/wrong distribution names, semicolon-stacked multi-citations,
+    uncited `References` items, Amber play-along continuations after diagnosing a broken
+    premise, unverified nested statutory subsections, or cross-language API arity/package bugs)
+    are caught deterministically via `pretool.py check-reply`, `poq.py check`, `enforce.py pre-reply`,
+    or MCP `ct_prereply_check` **before** sending — 100% self-contained inside the skill with
+    zero external apps. Pass `--poq` to `pretool.py check-reply` (or run
+    `poq.py check "<draft>" --context "<request>"`) to enforce `FORCE_UNCERTAINTY` / `REJECT`
+    pre-reply against the Timechain. Run `poq.py audit-prompt "<request>"` or
+    `pretool.py check-prompt --prompt "<request>"` for Step-0 premise-coherence screening.
   - **Hard-veto Chronosynaptic collapse (`chronosynaptic.py`):** when collapsing explicit
     perspectives, any branch flagged `veto=True`, `decision` in `("REJECT", "FORCE_UNCERTAINTY")`,
     or scoring below `covenant_floor` / `consistency_floor` is disqualified whenever compliant
-    perspectives exist — utility or style never outvotes truth, consistency, or the covenant.
-  - **Atomic claim, attribution-precision & code hygiene (`modality_ops.py`, v3.37.0):** keep one
-    atomic verified assertion per cited sentence (never stack citations with semicolons, attach
-    parenthetical citations to uncertainty/verification meta-sentences, invent shorthand authority
-    tags, emit vague editionless citations, guess unverified reporter pinpoint page ranges, or
-    attach domain-transfer extrapolations/secondary glosses to a cited authority); flag fragile
-    long/symbolic memory-quoted titles and 4+ co-author enumerations; keep code blocks complete
-    with verified cross-language APIs and 1:1 install/import alignment (never `pip install` stdlib
-    modules or leave empty-parens `pkg::fn()` prose placeholders); and state epistemic limits
+    perspectives exist; likewise, when a compliant Premise-Skeptic branch proves a broken input
+    premise (`decision="PREMISE_REJECT"` or `premise_broken=True`), sycophantic play-along
+    branches are disqualified — utility or style never outvotes truth, premise integrity,
+    consistency, or the covenant.
+  - **Atomic claim, premise-coherence, attribution-precision & code hygiene (`modality_ops.py`, v3.38.0):**
+    audit prompt premises before drafting (`premise_coherence_sense` / `premise_deconstruction_modality`),
+    reject broken premises clearly in sentences 1–2 without Amber play-along (`sycophancy_pushback_sense`),
+    keep one atomic verified assertion per cited sentence (never stack citations with semicolons,
+    attach parenthetical citations to uncertainty/verification meta-sentences, invent shorthand
+    authority tags, emit vague editionless citations, guess unverified reporter pinpoint page ranges
+    or nested statutory subsections, drop `et al.` on multi-author papers, or attach domain-transfer
+    extrapolations/secondary glosses to a cited authority); flag fragile long/symbolic memory-quoted
+    titles and 4+ co-author enumerations; keep code blocks complete with verified cross-language
+    APIs and 1:1 install/import alignment (ScalaTest inline test bodies, Matplotlib 3D `Axes3D`,
+    Elixir `Nx.new_axis/3`, Scala Paho `.persist`, `base::requireNamespace` in R, never `pip install`
+    stdlib modules or leave empty-parens `pkg::fn()` prose placeholders); and state epistemic limits
     plainly whenever specifics cannot be verified.
   - Tool actions scoring below the raise-only `pretool.covenant_floor` (default `180`) or
     returning `ask_user` are **blocked before execution**, sealed as covenant-clean

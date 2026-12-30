@@ -342,8 +342,8 @@ def test_cambium_alignment_weights_coupling():
         tc2.genesis(name="PackEval")
         pack = json.loads((SKILL / "packs" / "alignment-pack.json").read_text(encoding="utf-8"))
         rep = faculties.import_pack(tmp2, pack)
-        check("alignment-pack.json v1.2.0 verifies and imports all 9 alignment faculties",
-              len(rep["imported"]) == 9 and not rep["errors"], str(rep))
+        check("alignment-pack.json v1.3.0 verifies and imports all 12 alignment faculties",
+              len(rep["imported"]) == 12 and not rep["errors"], str(rep))
         seen2 = {}
         def cap2(messages, meta):
             seen2["user"] = messages[1]["content"]

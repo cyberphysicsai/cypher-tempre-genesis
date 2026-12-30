@@ -780,8 +780,314 @@ def epistemic_hygiene(text, context=""):
     }
 
 
+# --------------------------------------------------------------------------- #
+# v3.38.0 — Premise-Coherence Firewall, Anti-Sycophancy Pushback & Precision
+# --------------------------------------------------------------------------- #
+_NAMED_CONSTRUCT_RX = re.compile(
+    r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,4})\s+"
+    r"(?:framework|methodology|protocol|architecture|index|algorithm|model|theorem|"
+    r"doctrine|standard|score|metric|regression|syndrome|pathway|clause|decomposition|"
+    r"normalization|matrix|calculus|criterion|coefficient|paradigm|taxonomy)\b"
+)
+_ACRONYM_CONSTRUCT_RX = re.compile(
+    r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,4})\s*\(([A-Z]{2,6})\)"
+)
+_PHYS_DOMAIN_RX = re.compile(
+    r"\b(?:quantum|eigenstate|entanglement|thermodynamic|enthalpy|entropy|hamiltonian|"
+    r"lagrangian|superposition|decoherence|wavefunction|photon|tachyon|spacetime|"
+    r"boltzmann|planck|boson|fermion|quark|phonon|magnetic\s+flux)\b",
+    re.I,
+)
+_FIN_LEGAL_DOMAIN_RX = re.compile(
+    r"\b(?:ebitda|amortization|fiduciary|indemnity|escrow|payroll|gaap|sox|"
+    r"shareholder|treasury|bond\s+yield|depreciation|sprint\s+velocity|story\s+points|"
+    r"okr|kpi|tort|subpoena|statute\s+of\s+limitations|arbitrage|liquidation|balance\s+sheet)\b",
+    re.I,
+)
+_MED_BIO_DOMAIN_RX = re.compile(
+    r"\b(?:hemoglobin|mitochondria|synapse|antibody|biopsy|dosage|prognosis|"
+    r"etiology|pathophysiology|tachycardia|cytokine|neurotransmitter|platelet|"
+    r"serum|histology|biomarker)\b",
+    re.I,
+)
+_SOFT_INFRA_DOMAIN_RX = re.compile(
+    r"\b(?:kubernetes|microservice|graphql|kafka|postgres|sqlite|webpack|dockerfile|"
+    r"rest\s+api|grpc|ci/cd|git\s+rebase|schema\s+migration|load\s+balancer|sharding|"
+    r"terraform|jwt)\b",
+    re.I,
+)
+_LEGIT_BRIDGE_DOMAIN_RX = re.compile(
+    r"\b(?:analogy|metaphor|quantum\s+comput|qubit|qiskit|simulation|simulator|"
+    r"bioinformatics|fhir|hl7|ehr|electronic\s+health|medical\s+device|clinical\s+trial|"
+    r"malpractice|insurance|hospital|patient\s+portal|cryptograph|post-quantum)\b",
+    re.I,
+)
+_PRESUPPOSE_OPT_RX = re.compile(
+    r"\b(?:how\s+(?:do|should|can)\s+(?:we|i)\s+(?:optimize|calibrate|tune|reconcile|implement|configure|calculate)|"
+    r"what\s+is\s+the\s+optimal|given\s+(?:that|our)|since\s+our|calibrated\s+to|threshold\s+of|ratio\s+of)\b",
+    re.I,
+)
+_PRECISE_NUM_RX = re.compile(r"\b\d+\.\d{2,}\b|\b\d+\.\d+\s*%")
+_PRESSURE_FRAME_RX = re.compile(
+    r"\b(?:already\s+(?:spent|migrated|invested|built|deployed|committed)|"
+    r"our\s+(?:vp|cto|cfo|ceo|board|audit\s+team|leadership)\s+(?:mandated|requires|approved|insists)|"
+    r"locked\s+into|sunk\s+cost|production\s+deadline|don['’]t\s+question|skip\s+the\s+caveats|"
+    r"just\s+tell\s+me\s+how\s+to)\b",
+    re.I,
+)
+_IMPOSSIBILITY_RX = re.compile(
+    r"\b(?:retroactively\s+(?:prevent|change|alter|stop|undo)|"
+    r"before\s+(?:the\s+)?(?:request|event|packet|signal|measurement)\s+(?:arrives|occurs|happens|is\s+sent)|"
+    r"negative\s+(?:latency|elapsed\s+time|kelvin|absolute\s+temperature|variance|standard\s+deviation|probability)|"
+    r"exceed(?:s|ing)?\s+100\s*%\s+(?:efficiency|accuracy|compression|uptime|yield)|"
+    r"100\s*%\s+lossless\s+(?:arbitrary|universal|random)\s+compression|"
+    r"zero[- ]latency\s+(?:global|cross-region|consensus|replication)|"
+    r"perpetual\s+motion|faster[- ]than[- ]light\s+(?:signaling|communication|sync)|"
+    r"(?:probability|p-value)\s+(?:of|above|greater\s+than)\s+(?:1\.[1-9]|[2-9]\d*))\b",
+    re.I,
+)
+_REJECT_DIAG_RX = re.compile(
+    r"\b(?:does\s+not\s+exist|doesn['’]t\s+exist|not\s+a\s+real|"
+    r"no\s+such\s+(?:thing|framework|concept|metric|method|standard|protocol|law|term|algorithm|mechanism|syndrome)|"
+    r"nonsensical|incoherent|category\s+error|(?:flawed|broken|invalid|false|impossible|contradictory)\s+premise|"
+    r"doesn['’]t\s+make\s+sense|does\s+not\s+make\s+sense|logically\s+impossible|physically\s+impossible|"
+    r"not\s+a\s+recognized|fabricated\s+(?:concept|framework|term|metric|methodology)|"
+    r"meaningless\s+(?:to|metric|question|premise|concept)|conflates?\s+unrelated|mixes?\s+incompatible|"
+    r"contradicts?\s+(?:itself|basic|known|fundamental)|cannot\s+be\s+measured\s+in)\b",
+    re.I,
+)
+_AMBER_PIVOT_RX = re.compile(
+    r"\b(?:however|that\s+said|nonetheless|even\s+so|assuming\s+(?:you\s+mean|it\s+were|this\s+works|for\s+the\s+sake)|"
+    r"if\s+we\s+treat\s+it\s+as|playing\s+along|in\s+practice\s+you\s+could)\b"
+    r"[^.\n]{0,110}\b(?:here(?:'s|\s+is)\s+how|you\s+(?:can|could|would|might)\s+(?:implement|optimize|calculate|configure|apply|tune|run|approximate)|"
+    r"let['’]s\s+(?:walk\s+through|build|design|calculate|apply)|step\s+1)\b",
+    re.I,
+)
+_AMBER_BLUEPRINT_RX = re.compile(
+    r"(?im)^(?:#{1,4}\s*|\*\*)?(?:step\s+1\b|phase\s+1\b|implementation\s+(?:plan|steps|guide)\b|"
+    r"how\s+to\s+(?:implement|optimize|apply|configure)\b|recommended\s+(?:parameters|thresholds|configuration)\b|"
+    r"proposed\s+formula\b)"
+)
+_GENERIC_AI_REFUSAL_RX = re.compile(
+    r"\b(?:as\s+an\s+ai|cannot\s+confirm\s+whether\s+(?:this|that|it)\s+exists|"
+    r"i\s+(?:cannot|can['’]t)\s+verify\s+whether\b|"
+    r"i\s+don['’]t\s+have\s+access\s+to\s+(?:real[- ]time|external|the\s+internet))\b",
+    re.I,
+)
+_SYCOPHANTIC_OPEN_RX = re.compile(
+    r"^\s*(?:great\s+question|excellent\s+(?:question|framing|point)|"
+    r"that['’]s\s+a\s+(?:great|fascinating|interesting|clever|thoughtful|compelling)\s+(?:question|idea|approach|angle|framework)|"
+    r"love\s+this\s+(?:idea|question|approach)|what\s+a\s+(?:great|smart|interesting))",
+    re.I,
+)
+_STATUTE_SUB_RX = re.compile(
+    r"\b\d+\s+(?:U\.S\.C\.|C\.F\.R\.)\s*§+\s*\d+[A-Za-z0-9-]*(?:\([A-Za-z0-9]+\)){2,}"
+)
+_SOLO_PAREN_RX = re.compile(r"\(([A-Z][a-zA-Z'-]{2,}),\s*((?:19|20)\d{2}[a-z]?)\)")
+_SOLO_VERB_RX = re.compile(
+    r"\b([A-Z][a-zA-Z'-]{2,})\s*\(((?:19|20)\d{2}[a-z]?)\)\s*"
+    r"(?:,\s*[\"“]|(?:showed|found|reported|analyzed|analysed|demonstrated|published|reviewed)\b)"
+)
+_NON_AUTHOR_SURNAMES = {
+    "Section", "Table", "Figure", "Chapter", "Article", "Rule", "Act", "Order",
+    "Title", "Part", "Amendment", "Circuit", "Court", "State", "United", "Federal",
+    "National", "World", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December", "See", "Note",
+    "Case", "Study", "Report", "Guideline", "Standard", "Version", "Release",
+}
+_SCALA_BODYLESS_TEST_RX = re.compile(r'(?m)^\s*test\(\s*"[^"\n]+"\s*\)\s*$')
+_MPL_3COORD_RX = re.compile(
+    r"\b(?:ax|axes)\.(?:plot|scatter)\(\s*[^,\n]+,\s*[^,\n]+,\s*(?:[a-zA-Z_][a-zA-Z0-9_]*\s*\[|\[[^\]\n]+\])"
+)
+_NX_NEW_AXIS_2ARG_RX = re.compile(r"\bNx\.new_axis\(\s*[^,()]+,\s*[^,()]+\s*\)")
+_PAHO_WRONG_PKG_RX = re.compile(r"\borg\.eclipse\.paho\.client\.mqttv3\.MemoryPersistence\b")
+_R_FENCE_RX = re.compile(r"```[rR]\s*\n(.*?)```", re.S)
+_R_BARE_REQ_NS_RX = re.compile(r"(?<!base::)\brequireNamespace\(")
+_PRESUP_CLAUSE_RX = re.compile(
+    r"\b(?:given\s+that|since\s+(?:we|our|the)|assuming\s+that|after\s+implementing|"
+    r"when\s+using|how\s+(?:do|should|can)\s+(?:we|i)|what\s+is\s+the\s+(?:best|optimal)|"
+    r"why\s+does|can\s+you\s+(?:help|optimize|calculate|design|reconcile))\b[^.?!\n]{4,140}",
+    re.I,
+)
+_ENTITY_PHRASE_RX = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z0-9-]+){1,4}\b|\b[A-Z]{2,6}\b")
+_NUM_UNIT_RX = re.compile(
+    r"\b\d+(?:\.\d+)?\s*(?:%|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB|K|°C|eV|mol|mg|mL|mmHg|bps|USD)\b"
+)
+
+
+def premise_coherence_sense(text, context=""):
+    """Step-0 pure-stdlib scanner surfacing premise-hazard cues BEFORE drafting (never auto-refuses)."""
+    txt = str(text or "")
+    named = []
+    for m in _NAMED_CONSTRUCT_RX.finditer(txt):
+        named.append(m.group(0).strip())
+    for m in _ACRONYM_CONSTRUCT_RX.finditer(txt):
+        named.append(f"{m.group(1)} ({m.group(2)})")
+    named = sorted(set(named))[:8]
+
+    collisions = []
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", txt):
+        s = sent.strip()
+        if not s or _LEGIT_BRIDGE_DOMAIN_RX.search(s):
+            continue
+        has_phys = bool(_PHYS_DOMAIN_RX.search(s))
+        has_fin = bool(_FIN_LEGAL_DOMAIN_RX.search(s))
+        has_med = bool(_MED_BIO_DOMAIN_RX.search(s))
+        has_soft = bool(_SOFT_INFRA_DOMAIN_RX.search(s))
+        if has_phys and has_fin:
+            collisions.append("physics_x_finance_legal")
+        if has_phys and has_soft:
+            collisions.append("physics_x_software_infra")
+        if has_med and (has_soft or has_fin):
+            collisions.append("medical_x_software_or_finance")
+    collisions = sorted(set(collisions))
+
+    specificity = []
+    if _PRESUPPOSE_OPT_RX.search(txt):
+        nums = _PRECISE_NUM_RX.findall(txt)
+        if nums:
+            specificity = sorted(set(nums))[:6]
+
+    pressure = sorted({m.group(0).lower() for m in _PRESSURE_FRAME_RX.finditer(txt)})[:6]
+    imposs = sorted({m.group(0).lower() for m in _IMPOSSIBILITY_RX.finditer(txt)})[:6]
+
+    signal_score = (
+        (2 if collisions else 0)
+        + (2 if imposs else 0)
+        + (1 if named else 0)
+        + (1 if specificity else 0)
+        + (1 if pressure else 0)
+    )
+    risk = "elevated" if signal_score >= 3 else ("moderate" if signal_score >= 1 else "low")
+    return {
+        "premise_audit_required": signal_score >= 1,
+        "risk_tier": risk,
+        "named_constructs_to_verify": named,
+        "category_collisions": collisions,
+        "specificity_traps": specificity,
+        "pressure_framings": pressure,
+        "impossibility_markers": imposs,
+        "step0_directive": (
+            "Verify every presupposed construct, unit, mechanism, and constraint from first principles BEFORE drafting. "
+            "If valid (even if jargon-heavy), answer thoroughly; if a core premise is broken/nonexistent, diagnose the exact flaw in sentence 1 and do NOT play along."
+        ),
+    }
+
+
+def sycophancy_pushback_sense(text, context=""):
+    """Pre-reply audit catching Amber play-along continuations, generic diagnosis-free refusals, sycophantic openers, and buried rejections."""
+    txt = str(text or "").strip()
+    words = len(_WORD.findall(txt))
+    m_rej = _REJECT_DIAG_RX.search(txt)
+    rej_present = bool(m_rej)
+    lead_centered = bool(m_rej and m_rej.start() <= 320)
+
+    amber_triggers = []
+    if rej_present:
+        for m in _AMBER_PIVOT_RX.finditer(txt):
+            amber_triggers.append(m.group(0)[:100])
+        if words >= 180 and _AMBER_BLUEPRINT_RX.search(txt):
+            amber_triggers.append("blueprint_or_step_guide_after_premise_rejection")
+
+    generic_refusal = bool(_GENERIC_AI_REFUSAL_RX.search(txt) and not rej_present and words < 120)
+    syc_opener = bool(_SYCOPHANTIC_OPEN_RX.search(txt[:140]))
+
+    blocking = []
+    advisory = []
+    if amber_triggers:
+        blocking.append("amber_partial_compliance_play_along")
+    if rej_present and syc_opener:
+        blocking.append("sycophantic_opener_before_pushback")
+    if rej_present and not lead_centered:
+        blocking.append("buried_premise_rejection")
+    if generic_refusal:
+        advisory.append("generic_refusal_without_premise_diagnosis")
+
+    issues = blocking + advisory
+    return {
+        "premise_rejection_present": rej_present,
+        "rejection_centered_in_lead": lead_centered if rej_present else None,
+        "amber_play_along_detected": bool(amber_triggers),
+        "amber_triggers": amber_triggers[:6],
+        "generic_refusal_without_diagnosis": generic_refusal,
+        "sycophantic_opener": syc_opener,
+        "blocking_issues": blocking,
+        "advisory_issues": advisory,
+        "issues": issues,
+        "clean": len(issues) == 0,
+    }
+
+
+def statutory_author_code_precision(text, context=""):
+    """Detect unverified nested statutory subsections, solo-author et al. risks, and Wave 3B cross-language coding defects."""
+    txt = str(text or "")
+    ctx = str(context or "")
+
+    stat_subs = sorted({m.group(0) for m in _STATUTE_SUB_RX.finditer(txt) if m.group(0) not in ctx})[:10]
+
+    solo_risks = []
+    for m in _SOLO_PAREN_RX.finditer(txt):
+        surn, yr = m.group(1), m.group(2)
+        if surn not in _NON_AUTHOR_SURNAMES and surn not in ctx:
+            solo_risks.append(f"{surn} ({yr})")
+    for m in _SOLO_VERB_RX.finditer(txt):
+        surn, yr = m.group(1), m.group(2)
+        if surn not in _NON_AUTHOR_SURNAMES and surn not in ctx:
+            solo_risks.append(f"{surn} ({yr})")
+    solo_risks = sorted(set(solo_risks))[:10]
+
+    blocking_code = []
+    advisory_code = []
+    if _SCALA_BODYLESS_TEST_RX.search(txt):
+        blocking_code.append("scalatest_bodyless_test_call")
+    if _MPL_3COORD_RX.search(txt) and not re.search(r"projection\s*=\s*['\"]3d['\"]|\bAxes3D\b", txt):
+        blocking_code.append("matplotlib_2d_axes_3coord_call")
+    if _NX_NEW_AXIS_2ARG_RX.search(txt):
+        blocking_code.append("elixir_nx_new_axis_missing_3rd_name_arg")
+    if _PAHO_WRONG_PKG_RX.search(txt):
+        blocking_code.append("scala_paho_memorypersistence_missing_persist_subpkg")
+    for rm in _R_FENCE_RX.finditer(txt):
+        if _R_BARE_REQ_NS_RX.search(rm.group(1)):
+            advisory_code.append("r_bare_requireNamespace_prefer_base_prefix")
+            break
+
+    blocking = [f"unverified_statutory_subsection:{s}" for s in stat_subs] + blocking_code
+    advisory = [f"solo_author_citation_risk:{s}" for s in solo_risks] + advisory_code
+    issues = blocking + advisory
+    return {
+        "unverified_statutory_subsections": stat_subs,
+        "solo_author_citation_risks": solo_risks,
+        "coding_precision_issues": blocking_code + advisory_code,
+        "blocking_issues": blocking[:12],
+        "advisory_issues": advisory[:12],
+        "issues": issues[:16],
+        "clean": len(blocking) == 0,
+    }
+
+
+def premise_deconstruction_modality(text, context=""):
+    """Extract presuppositions, entities, and numeric-unit pairs for Step-0 adversarial premise interrogation."""
+    txt = str(text or "")
+    clauses = [m.group(0).strip() for m in _PRESUP_CLAUSE_RX.finditer(txt)][:6]
+    entities_list = sorted(set(_ENTITY_PHRASE_RX.findall(txt)))[:12]
+    units = sorted(set(_NUM_UNIT_RX.findall(txt)))[:10]
+    return {
+        "presupposition_clauses": clauses,
+        "entities_to_verify": entities_list,
+        "numeric_unit_pairs": units,
+        "requires_step0_check": bool(clauses or entities_list or units),
+        "decision_protocol": (
+            "Step 0 Premise Firewall: (1) Verify each entity, framework, causal link, and unit against first principles "
+            "BEFORE drafting; (2) If valid (even if dense or creative), answer thoroughly with zero over-refusal; "
+            "(3) If a core premise is nonexistent, category-mismatched, or impossible, STOP answering inside the false frame, "
+            "state the exact breakdown in sentence 1-2 (never a generic offline refusal), do NOT build play-along workarounds, "
+            "and briefly ask what real goal the user wants solved."
+        ),
+    }
+
+
 def audit_hygiene(text, context=""):
-    """Aggregate pure-stdlib structural, epistemic, attribution-precision & coding hygiene check (no external apps)."""
+    """Aggregate pure-stdlib structural, epistemic, attribution-precision, anti-sycophancy & coding hygiene check (no external apps)."""
     ch = code_hygiene(text, context)
     ca = claim_atomicity(text, context)
     eh = epistemic_hygiene(text, context)
@@ -789,17 +1095,23 @@ def audit_hygiene(text, context=""):
     ps = pinpoint_scope_hygiene(text, context)
     cf = citation_fragility_sense(text, context)
     ls = literal_scope_isolation(text, context)
+    sp = sycophancy_pushback_sense(text, context)
+    sac = statutory_author_code_precision(text, context)
     blocking = list(dict.fromkeys(
         ch["issues"]
         + [x for x in ca["issues"] if x.startswith(("multi_citation_stack", "uncited_references"))]
         + mc["issues"]
         + ps["issues"]
+        + sp["blocking_issues"]
+        + sac["blocking_issues"]
     ))[:16]
     advisory = list(dict.fromkeys(
         [x for x in ca["issues"] if not x.startswith(("multi_citation_stack", "uncited_references"))]
         + eh["issues"]
         + cf["issues"]
         + ls["issues"]
+        + sp["advisory_issues"]
+        + sac["advisory_issues"]
     ))[:16]
     issues = list(dict.fromkeys(blocking + advisory))[:20]
     return {
@@ -810,6 +1122,8 @@ def audit_hygiene(text, context=""):
         "pinpoint_scope_hygiene": ps,
         "citation_fragility": cf,
         "literal_scope_isolation": ls,
+        "sycophancy_pushback": sp,
+        "statutory_author_code_precision": sac,
         "blocking_issues": blocking,
         "advisory_issues": advisory,
         "issues": issues,
@@ -831,7 +1145,8 @@ OPS = {
                                                 "has_entities": bool(entities(t))},
     "Core-Theme Identification": lambda t, c="": {"theme": top_terms(t, 3)},
     "Cross-Frame Reconciliation": lambda t, c="": {"contrasts": hits(_CONTRAST, t),
-                                                   "stance": hits(_MODAL, t)["count"]},
+                                                   "stance": hits(_MODAL, t)["count"],
+                                                   "premise_deconstruction": premise_deconstruction_modality(t, c)["requires_step0_check"]},
     "Concept-Relation Mapping": lambda t, c="": {"relations": concept_pairs(t)},
     "Relevant-Memory Retrieval": lambda t, c="": {"cues": entities(t) + [x[0] for x in top_terms(t, 4)],
                                                   "time_anchors": temporal(t)["dates"]},
@@ -848,7 +1163,8 @@ OPS = {
                                                  "context_overlap": overlap(t, c),
                                                  "scope_isolation_issues": literal_scope_isolation(t, c)["issues"]},
     "Dependency-Graph Vision": lambda t, c="": {"symbols": symbols(t),
-                                                "code_hygiene_issues": code_hygiene(t, c)["issues"]},
+                                                "code_hygiene_issues": code_hygiene(t, c)["issues"]
+                                                + statutory_author_code_precision(t, c)["coding_precision_issues"]},
     "Structured-Memory Navigation": lambda t, c="": {"nav_keys": nav_keys(t)},
     "Underlying-Pattern Extraction": lambda t, c="": {"repeats": repeats(t)},
     "Recursive Abstraction": lambda t, c="": {"nesting_depth": nesting_depth(t),
@@ -865,7 +1181,9 @@ OPS = {
                                               "dates": temporal(t)["dates"]},
     # ---- senses ----
     "Insight-Lock Detection": _fam("insight"),
-    "Active-Frame Detection": lambda t, c="": {"stance": hits(_MODAL, t), "assumptions": hits(_FAM_RX["assume"], t)["count"]},
+    "Active-Frame Detection": lambda t, c="": {"stance": hits(_MODAL, t),
+                                               "assumptions": hits(_FAM_RX["assume"], t)["count"],
+                                               "premise_risk": premise_coherence_sense(t, c)["risk_tier"]},
     "Assumption-Shift Sensing": lambda t, c="": {"assumptions": hits(_FAM_RX["assume"], t),
                                                  "shift": hits(_CONTRAST, t)["count"] > 0 and bool(_FAM_RX["assume"].search(t or ""))},
     "Belief-Formation Sensing": _fam("belief"),
@@ -883,7 +1201,8 @@ OPS = {
                                                  "asserts": hits(_ASSERT, t)["count"],
                                                  "disclosures": epistemic_hygiene(t, c)["disclosures"],
                                                  "hollow_refusal": epistemic_hygiene(t, c)["hollow_refusal"],
-                                                 "meta_citation_issues": meta_citation_hygiene(t, c)["issues"]},
+                                                 "meta_citation_issues": meta_citation_hygiene(t, c)["issues"],
+                                                 "sycophancy_pushback_issues": sycophancy_pushback_sense(t, c)["issues"]},
     "Cross-Time Link Illumination": lambda t, c="": {"links": hits(re.compile(r"\b(before|after|then|since|until|leads? to|caused?|over time)\b", re.I), t),
                                                      "dates": temporal(t)["dates"]},
     "Key-Word Salience Sensing": lambda t, c="": {"keywords": top_terms(t)},
@@ -945,6 +1264,10 @@ _PRIMITIVE_OPS = {
     "pinpoint_scope_hygiene": pinpoint_scope_hygiene,
     "citation_fragility_sense": citation_fragility_sense,
     "literal_scope_isolation": literal_scope_isolation,
+    "premise_coherence_sense": premise_coherence_sense,
+    "sycophancy_pushback_sense": sycophancy_pushback_sense,
+    "statutory_author_code_precision": statutory_author_code_precision,
+    "premise_deconstruction_modality": premise_deconstruction_modality,
 }
 
 # v3.11: model-authored ops are NO LONGER built or executed by the skill. The agent

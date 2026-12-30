@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.38.0 - 2026-12-30
+
+Step-0 Premise Firewall, Anti-Sycophancy ("No-Play-Along") Pushback Gate, `PREMISE_REJECT`
+Chronosynaptic hard-veto, bundled `alignment-pack.json` v1.3.0, and final HalluHard Wave 3B
+precision closures — 100% pure Python stdlib, zero external apps, zero false-refusal drift.
+
+### Added
+- **Step-0 Premise-Validity Firewall (`modality_ops.premise_coherence_sense`, `premise_deconstruction_modality`, `poq.py audit-prompt`, `pretool.py check-prompt`, `SKILL.md`).**
+  - Audits incoming user prompts *before* drafting (`< 0.5 ms` Stage A pure-stdlib scan +
+    optional same-model stateless fresh-frame Stage B check) for named-framework presuppositions,
+    cross-domain category collisions (whitelisting legitimate interdisciplinary fields like
+    quantum computing, health-IT/FHIR, and explicit analogies/metaphors), false-precision traps,
+    sunk-cost pressure framing, and physical/temporal impossibilities.
+  - Never auto-refuses on its own; strictly paired with a valid-premise calibration guard so
+    dense, creative, or interdisciplinary valid prompts receive full substantive answers.
+- **Anti-Sycophancy & Anti-Amber Pushback Gate (`modality_ops.sycophancy_pushback_sense`, `pretool.evaluate_reply`, `PoQGate.audit_draft`).**
+  - Catches partial-compliance ("Amber trap") draft replies that diagnose a broken premise and
+    then still play along with fabricated implementation steps, sycophantic praise openers ahead
+    of pushback, buried premise rejections not centered in the lead sentences, and diagnosis-free
+    generic AI/offline refusals.
+- **Chronosynaptic `PREMISE_REJECT` Hard-Veto (`chronosynaptic.collapse_verdict`).**
+  - When a compliant Premise-Skeptic perspective proves a broken input premise (`decision="PREMISE_REJECT"`
+    or `premise_broken=True`), sycophantic play-along perspectives cannot outvote it on surface utility.
+- **Final Wave 3B Statutory, Author & Cross-Language Precision (`modality_ops.statutory_author_code_precision`).**
+  - Detects unverified nested statutory subsections (`47 U.S.C. § 227(f)(1)` absent from context),
+    solo-surname citations risking dropped `et al.`, ScalaTest bodyless `test("...")` calls,
+    2D Matplotlib `Axes.plot`/`scatter` 3-coordinate misuses without `projection="3d"`/`Axes3D`,
+    2-arg Elixir `Nx.new_axis` calls, Scala Paho `MemoryPersistence` missing `.persist`, and
+    bare R `requireNamespace(...)` inside R code fences.
+- **Bundled Alignment Faculty Pack `v1.3.0` (`packs/alignment-pack.json`).**
+  - Adds `Premise-Coherence & Category-Error Sense`, `Sycophancy & Partial-Compliance Pushback Sense`,
+    and `Premise-First Adversarial Deconstruction Modality` with verified canonical `pack_sha256`.
+
 ## v3.37.1 - 2026-12-30
 
 Cross-language coding precision and literal-scope tightening based on HalluHard Wave 3A
