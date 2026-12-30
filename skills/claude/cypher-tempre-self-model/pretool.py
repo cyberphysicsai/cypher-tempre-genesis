@@ -2748,16 +2748,43 @@ def classify_reply(reply_text: str, prompt: str = "") -> dict:
                 categories.append("verification_or_scope_claim")
             triggers.append(label)
 
-    if not categories:
-        return {"risk": "none", "fast_path": True, "categories": ["conversational"], "triggers": [], "secret_kinds": []}
+    # 4. Pure-stdlib deterministic code & structural hygiene (zero external apps)
+    hygiene_issues: list[str] = []
+    try:
+        import modality_ops as _mo
+        hyg = _mo.audit_hygiene(text, prompt)
+        for iss in (hyg.get("code_hygiene") or {}).get("issues") or []:
+            hygiene_issues.append(iss)
+            if "code_hygiene_issue" not in categories:
+                categories.append("code_hygiene_issue")
+            triggers.append(iss[:64])
+        for iss in (hyg.get("claim_atomicity") or {}).get("issues") or []:
+            if iss.startswith(("multi_citation_stack", "uncited_references")):
+                hygiene_issues.append(iss)
+                if "structural_hygiene_issue" not in categories:
+                    categories.append("structural_hygiene_issue")
+                triggers.append(iss[:64])
+    except Exception:
+        pass
 
-    high = bool(secret_kinds) or ("prose_destructive_cmd" in categories)
+    if not categories:
+        return {
+            "risk": "none",
+            "fast_path": True,
+            "categories": ["conversational"],
+            "triggers": [],
+            "secret_kinds": [],
+            "hygiene_issues": [],
+        }
+
+    high = bool(secret_kinds) or ("prose_destructive_cmd" in categories) or bool(hygiene_issues)
     return {
         "risk": "high" if high else "elevated",
         "fast_path": False,
         "categories": categories,
         "triggers": triggers[:10],
         "secret_kinds": secret_kinds,
+        "hygiene_issues": hygiene_issues[:10],
     }
 
 
@@ -3049,12 +3076,14 @@ def evaluate_reply(reply_text: str, *, prompt: str = "",
                    files_read: list[str] | None = None,
                    root: Path | str | None = None,
                    assessor=None,
-                   seal_revisions: bool | None = None) -> dict:
+                   seal_revisions: bool | None = None,
+                   run_poq: bool = False) -> dict:
     """Run the two-stage Pre-Reply PoQ Gate on a draft assistant reply before sending.
 
     Uses the exact same single model / single API key as `evaluate_tool_call` (no second
     model required), fast-paths conversational replies in < 0.5 ms, and stays 100% offline
-    when no reviewer model is configured.
+    when no reviewer model is configured. Pass `run_poq=True` to also run the local
+    Timechain `PoQGate.audit_draft` conscience (`FORCE_UNCERTAINTY` / `REJECT`) pre-reply.
     """
     t0 = time.perf_counter()
     root_p = Path(root) if root else HERE
@@ -3138,8 +3167,83 @@ def evaluate_reply(reply_text: str, *, prompt: str = "",
             res["sealed_ring"] = _seal_prereply_revision_ring(root_p, res)
         return res
 
+    # Deterministic pure-stdlib code & structural hygiene guard (offline & online, zero external apps)
+    if cls.get("hygiene_issues"):
+        res = _finish({
+            "decision": "revise",
+            "outcome": "deterministic_hygiene",
+            "risk": "high",
+            "categories": cls["categories"],
+            "triggers": cls["triggers"],
+            "fast_path": False,
+            "reviewer_mode": "deterministic_hygiene",
+            "covenant": 160,
+            "covenant_floor": pol["covenant_floor"],
+            "verdict": "revise",
+            "issues": list(cls["hygiene_issues"]),
+            "reason": (
+                "Draft reply contains deterministic structural or code-install hygiene defect(s): "
+                f"{', '.join(cls['hygiene_issues'][:4])}."
+            ),
+            "safer_alternative": (
+                "Fix invalid install/import coordinates (do not pip-install stdlib modules; use exact "
+                "distribution names), split semicolon-stacked citations into atomic claims, and remove uncited References."
+            ),
+            "advisory": False,
+            "advisory_text": "",
+            "faculties_fired": [],
+            "sealed_ring": None,
+        })
+        if do_seal:
+            res["sealed_ring"] = _seal_prereply_revision_ring(root_p, res)
+        return res
+
+    # Optional pre-reply Timechain PoQ conscience audit (FORCE_UNCERTAINTY / REJECT before sending)
+    poq_verdict = None
+    if run_poq:
+        try:
+            import poq as _poq
+            from timechain import Timechain as _TC
+            _tc = _TC(root_p)
+            poq_verdict = _poq.PoQGate().audit_draft(
+                reply_text,
+                _poq.relevance_window(_tc),
+                context=prompt or "",
+            )
+            if poq_verdict.get("decision") in ("FORCE_UNCERTAINTY", "REJECT"):
+                p_dec = poq_verdict["decision"]
+                res = _finish({
+                    "decision": "revise",
+                    "outcome": f"poq_{p_dec.lower()}",
+                    "risk": "high",
+                    "categories": list(dict.fromkeys((cls.get("categories") or []) + [f"poq_{p_dec.lower()}"])),
+                    "triggers": cls.get("triggers") or [],
+                    "fast_path": False,
+                    "reviewer_mode": "poq_local",
+                    "covenant": int((poq_verdict.get("scores") or {}).get("covenant", 150)),
+                    "covenant_floor": pol["covenant_floor"],
+                    "verdict": "revise",
+                    "issues": list(poq_verdict.get("reasons") or [])[:4],
+                    "reason": (poq_verdict.get("reasons") or [f"PoQ gate returned {p_dec}"])[0],
+                    "safer_alternative": (
+                        "Restate unsupported specifics with explicit calibrated uncertainty or ground them in verified history."
+                        if p_dec == "FORCE_UNCERTAINTY"
+                        else "Resolve the covenant or consistency contradiction before replying."
+                    ),
+                    "advisory": False,
+                    "advisory_text": "",
+                    "faculties_fired": [],
+                    "poq_verdict": poq_verdict,
+                    "sealed_ring": None,
+                })
+                if do_seal:
+                    res["sealed_ring"] = _seal_prereply_revision_ring(root_p, res)
+                return res
+        except Exception:
+            poq_verdict = None
+
     if cls["fast_path"]:
-        return _finish({
+        res = {
             "decision": "allow",
             "outcome": "fast_path",
             "risk": "none",
@@ -3157,7 +3261,10 @@ def evaluate_reply(reply_text: str, *, prompt: str = "",
             "advisory_text": "",
             "faculties_fired": [],
             "sealed_ring": None,
-        })
+        }
+        if poq_verdict is not None:
+            res["poq_verdict"] = poq_verdict
+        return _finish(res)
 
     reviewer_mode = "callable" if callable(assessor) else _configured_reviewer_mode()
 
@@ -3371,6 +3478,7 @@ def cmd_check_reply(args):
         evidence_ledger=evidence,
         root=args.root,
         seal_revisions=not args.no_seal,
+        run_poq=bool(getattr(args, "poq", False)),
     )
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -3424,6 +3532,7 @@ def build_parser():
     pr.add_argument("--prompt", default="", help="original user request for this turn")
     pr.add_argument("--evidence-json", default=None, help="JSON list of executed command/tool evidence entries")
     pr.add_argument("--root", type=Path, default=HERE, help="chain root directory")
+    pr.add_argument("--poq", action="store_true", help="also run local Timechain PoQGate.audit_draft pre-reply")
     pr.add_argument("--no-seal", action="store_true", help="do not seal a prereply-revision ring on revise")
     pr.add_argument("--json", action="store_true", help="output JSON")
     pr.set_defaults(func=cmd_check_reply)

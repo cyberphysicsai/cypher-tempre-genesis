@@ -58,7 +58,9 @@ CONNECTIVES = ["because", "therefore", "thus", "hence", "however", "although",
                "since", "if ", "then", "implies", "so that", "whereas", "while"]
 HEDGES = ["maybe", "might", "perhaps", "possibly", "i think", "not sure", "unsure",
           "uncertain", "i don't know", "i do not know", "unclear", "seems", "could be",
-          "i'm not", "i am not", "appears", "tentatively", "roughly", "approximately"]
+          "i'm not", "i am not", "appears", "tentatively", "roughly", "approximately",
+          "cannot verify", "can't verify", "unable to verify", "cannot confirm",
+          "not certain", "unverified", "without live"]
 ASSERT = ["definitely", "certainly", "always", "never", "the fact", "clearly",
           "obviously", "must", "undeniably", "guaranteed", "proven", "exactly"]
 # v3.27+: NO hardcoded antithesis. Covenant is measured as HARMONY with the 1-word
@@ -549,6 +551,46 @@ class PoQGate:
                 pass            # the microscope must never break the gate itself
         return verdict
 
+    def audit_draft(self, candidate: str, chain, context: str = "", external_scores=None,
+                    ring_token_sets=None, declared_evidence=None, evidence_texts=None,
+                    frame: str = None) -> dict:
+        """Read-only pre-reply PoQ conscience check (no chain mutation, stdlib only).
+
+        Combines 6D PoQ evaluation (`SEAL`/`REVISE`/`FORCE_UNCERTAINTY`/`REJECT`) with
+        built-in pure-stdlib `modality_ops.audit_hygiene` checks so an agent can catch
+        ungrounded overclaims, compound citation stacks, uncited References, or broken
+        code install commands BEFORE emitting a reply.
+        """
+        verdict = self.evaluate(
+            candidate,
+            chain,
+            context=context,
+            external_scores=external_scores,
+            ring_token_sets=ring_token_sets,
+            span_guard=True,
+            declared_evidence=declared_evidence,
+            evidence_texts=evidence_texts,
+            frame=frame,
+        )
+        hygiene = {"issues": [], "clean": True}
+        try:
+            import modality_ops
+            hygiene = modality_ops.audit_hygiene(candidate, context)
+        except Exception:
+            pass
+        hygiene_issues = list(hygiene.get("issues") or [])
+        if hygiene_issues and verdict["decision"] == "SEAL":
+            verdict["decision"] = "REVISE"
+            verdict["reasons"].append(
+                f"structural/coding hygiene issue(s) detected before reply: "
+                f"{', '.join(hygiene_issues[:4])}"
+            )
+        verdict["hygiene"] = hygiene
+        verdict["hygiene_issues"] = hygiene_issues
+        verdict["uncertainty_required"] = verdict["decision"] == "FORCE_UNCERTAINTY"
+        verdict["should_revise"] = verdict["decision"] != "SEAL"
+        return verdict
+
 
 def _ring_index(r):
     idx = r.get("index")
@@ -659,6 +701,27 @@ def cmd_audit(args):
     _print_verdict(v)
 
 
+def cmd_check(args):
+    """Read-only blocking pre-reply PoQ + structural hygiene check (exits 2 if revision required)."""
+    tc = Timechain(args.root)
+    _a = vars(args)
+    ext = {d: _a[d] for d in POQ_DIMENSIONS if _a.get(d) is not None}
+    v = PoQGate().audit_draft(
+        args.candidate,
+        relevance_window(tc, args.window),
+        args.context or "",
+        ext or None,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(v, ensure_ascii=False, indent=2))
+    else:
+        _print_verdict(v)
+        if v.get("hygiene_issues"):
+            print(f"  hygiene issues: {v['hygiene_issues']}")
+    if v["decision"] != "SEAL":
+        sys.exit(2)
+
+
 def cmd_seal(args):
     tc = Timechain(args.root)
     _a = vars(args)
@@ -750,6 +813,11 @@ def build_parser():
     pa = sub.add_parser("audit", parents=[common], help="score a candidate thought without sealing")
     pa.add_argument("candidate")
     pa.set_defaults(func=cmd_audit)
+
+    pchk = sub.add_parser("check", parents=[common], help="blocking pre-reply PoQ + structural hygiene check without sealing")
+    pchk.add_argument("candidate")
+    pchk.add_argument("--json", action="store_true", help="output JSON verdict")
+    pchk.set_defaults(func=cmd_check)
 
     ps = sub.add_parser("seal", parents=[common], help="gate a candidate and seal it only if it passes")
     ps.add_argument("candidate")

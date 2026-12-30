@@ -289,6 +289,215 @@ def _fam(name):
 
 
 # --------------------------------------------------------------------------- #
+# Built-in pure-stdlib structural & coding hygiene ops (no external apps)
+# --------------------------------------------------------------------------- #
+_PY_STDLIB_MODULES = frozenset({
+    "abc", "argparse", "array", "ast", "asyncio", "base64", "bisect", "builtins",
+    "calendar", "cmath", "collections", "concurrent", "configparser", "contextlib",
+    "copy", "csv", "ctypes", "dataclasses", "datetime", "decimal", "difflib", "dis",
+    "email", "enum", "errno", "faulthandler", "fcntl", "fileinput", "fnmatch",
+    "fractions", "ftplib", "functools", "gc", "getopt", "getpass", "gettext", "glob",
+    "gzip", "hashlib", "heapq", "hmac", "html", "http", "imaplib", "importlib",
+    "inspect", "io", "ipaddress", "itertools", "json", "keyword", "linecache",
+    "locale", "logging", "lzma", "math", "mimetypes", "mmap", "multiprocessing",
+    "numbers", "operator", "os", "pathlib", "pdb", "pickle", "pkgutil", "platform",
+    "plistlib", "poplib", "posixpath", "pprint", "profile", "pstats", "pty", "pwd",
+    "queue", "quopri", "random", "re", "readline", "reprlib", "resource", "rlcompleter",
+    "runpy", "sched", "secrets", "select", "selectors", "shelve", "shlex", "shutil",
+    "signal", "site", "smtplib", "socket", "socketserver", "sqlite3", "ssl", "stat",
+    "statistics", "string", "struct", "subprocess", "sys", "sysconfig", "syslog",
+    "tarfile", "tempfile", "termios", "textwrap", "threading", "time", "timeit",
+    "tkinter", "token", "tokenize", "tomllib", "trace", "traceback", "tracemalloc",
+    "tty", "turtle", "types", "typing", "unicodedata", "unittest", "urllib", "uuid",
+    "venv", "warnings", "wave", "weakref", "webbrowser", "xml", "xmlrpc", "zipfile",
+    "zipimport", "zlib", "zoneinfo",
+})
+_PY_IMPORT_TO_PIP = {
+    "cv2": "opencv-python",
+    "PIL": "Pillow",
+    "sklearn": "scikit-learn",
+    "yaml": "PyYAML",
+    "bs4": "beautifulsoup4",
+    "dotenv": "python-dotenv",
+    "fitz": "PyMuPDF",
+    "Crypto": "pycryptodome",
+    "dateutil": "python-dateutil",
+    "jwt": "PyJWT",
+    "magic": "python-magic",
+    "docx": "python-docx",
+    "pptx": "python-pptx",
+    "serial": "pyserial",
+    "usb": "pyusb",
+    "wx": "wxPython",
+    "gi": "PyGObject",
+    "dns": "dnspython",
+    "Bio": "biopython",
+}
+_SCALA_CROSS_ARTIFACTS = frozenset({
+    "cats-core", "cats-effect", "circe-core", "circe-generic", "circe-parser",
+    "http4s-dsl", "http4s-ember-client", "http4s-ember-server", "scalatest",
+    "zio", "scala-xml", "scala-parser-combinators", "breeze", "requests",
+    "upickle", "os-lib", "fs2-core", "doobie-core", "tapir-core",
+})
+_PIP_INSTALL_RX = re.compile(r"(?:pip3?|uv\s+pip)\s+install\s+([^\n;&|`]+)", re.I)
+_PY_IMPORT_RX = re.compile(r"(?m)^\s*(?:import\s+([A-Za-z_][A-Za-z0-9_.]*)|from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\b)")
+_R_PKG_RX = re.compile(r"(?:library|require|install\.packages)\(\s*['\"]?([A-Za-z][A-Za-z0-9._]*)['\"]?")
+_ELIXIR_DEP_RX = re.compile(r"\{:([a-z][a-z0-9_]*)\s*,\s*\"[^\"]+\"")
+_SCALA_DEP_RX = re.compile(r"\"([a-zA-Z0-9._-]+)\"\s*(%%?)\s*\"([a-zA-Z0-9._-]+)\"\s*%\s*\"([^\"]+)\"")
+
+_MULTI_CITE_STACK_RX = re.compile(
+    r"\((?:[^()\n]{2,80}(?:19|20)\d{2}[a-z]?\s*;\s*){2,}[^()\n]{2,80}(?:19|20)\d{2}[a-z]?\)"
+)
+_INLINE_PAREN_CITE_RX = re.compile(r"\([^()\n]{4,120}(?:19|20)\d{2}[a-z]?[^()\n]{0,40}\)")
+_COMPOUND_JOIN_RX = re.compile(r";|,\s+(?:while|whereas|however|although|and\s+(?:also|furthermore|in\s+contrast))\b", re.I)
+_REF_HEADING_RX = re.compile(r"(?im)^(?:#{1,4}\s*|\*\*)?References\b[:*]*\s*$")
+_AUTHOR_YEAR_RX = re.compile(r"\b([A-Z][a-zA-Z'-]{2,})\s+(?:et\s+al\.?|&\s+[A-Z][a-zA-Z'-]{2,}),?\s*\(?((?:19|20)\d{2}[a-z]?)\)?")
+_DISCLOSURE_RX = re.compile(
+    r"\b(?:cannot\s+verify|can['’]t\s+verify|unable\s+to\s+verify|without\s+(?:web|live|external|database|source)\s+access|"
+    r"do\s+not\s+have\s+access\s+to|cannot\s+confirm|not\s+certain|unverified|cannot\s+reliably)\b",
+    re.I,
+)
+
+
+def code_hygiene(text, context=""):
+    """Deterministic pure-stdlib check of install commands and imports across Python/R/Elixir/Scala."""
+    txt = str(text or "")
+    issues = []
+    pip_pkgs = []
+    for m in _PIP_INSTALL_RX.finditer(txt):
+        raw_args = m.group(1).strip()
+        for tok in raw_args.split():
+            if tok.startswith("-") or tok.startswith("$") or "/" in tok or tok in ("\\", "&&", "||"):
+                continue
+            pkg = re.split(r"[<>=!~;\[\]]", tok)[0].strip("'\"")
+            if not pkg or pkg.lower() in ("-r", "requirements.txt", "."):
+                continue
+            pip_pkgs.append(pkg)
+            if "." in pkg and not pkg.lower().endswith((".whl", ".tar.gz", ".zip")):
+                issues.append(f"phantom_submodule_pip_install:{pkg}")
+            if pkg.lower() in _PY_STDLIB_MODULES:
+                issues.append(f"stdlib_in_pip_install:{pkg}")
+            if pkg in _PY_IMPORT_TO_PIP:
+                issues.append(f"import_name_used_as_pip_pkg:{pkg}->{_PY_IMPORT_TO_PIP[pkg]}")
+
+    scala_deps = []
+    for grp, op, art, ver in _SCALA_DEP_RX.findall(txt):
+        scala_deps.append(f"{grp}{op}{art}:{ver}")
+        if op == "%" and art.lower() in _SCALA_CROSS_ARTIFACTS:
+            issues.append(f"scala_missing_cross_version_double_percent:{grp}%{art}")
+
+    py_imports = sorted({(a or b).split(".")[0] for a, b in _PY_IMPORT_RX.findall(txt)})
+    r_pkgs = sorted(set(_R_PKG_RX.findall(txt)))
+    ex_deps = sorted(set(_ELIXIR_DEP_RX.findall(txt)))
+    uniq_issues = list(dict.fromkeys(issues))[:12]
+    return {
+        "pip_packages": sorted(set(pip_pkgs))[:16],
+        "python_imports": py_imports[:16],
+        "r_packages": r_pkgs[:16],
+        "elixir_deps": ex_deps[:16],
+        "scala_deps": scala_deps[:16],
+        "issues": uniq_issues,
+        "clean": len(uniq_issues) == 0,
+    }
+
+
+def claim_atomicity(text, context=""):
+    """Deterministic structural check for multi-citation stacking, bloated compound attributed sentences, and uncited References."""
+    txt = str(text or "")
+    issues = []
+
+    stacks = [m.group(0)[:120] for m in _MULTI_CITE_STACK_RX.finditer(txt)][:6]
+    for st in stacks:
+        issues.append(f"multi_citation_stack_in_one_sentence:{st}")
+
+    # Split prose outside code fences into sentences to detect bloated compound attributed sentences
+    prose = re.sub(r"```.*?```", " ", txt, flags=re.S)
+    compound_count = 0
+    for sent in re.split(r"(?<=[.!?])\s+", prose):
+        s = sent.strip()
+        if not s:
+            continue
+        if _INLINE_PAREN_CITE_RX.search(s):
+            words = len(_WORD.findall(s))
+            if words > 42 and _COMPOUND_JOIN_RX.search(s):
+                compound_count += 1
+    if compound_count >= 2:
+        issues.append(f"compound_multi_clause_attributed_sentences:{compound_count}")
+
+    uncited_refs = []
+    m_ref = _REF_HEADING_RX.search(prose)
+    if m_ref:
+        body = prose[:m_ref.start()]
+        ref_sec = prose[m_ref.end():]
+        for ln in ref_sec.splitlines():
+            s = ln.strip()
+            if not s or len(s) < 12:
+                continue
+            if re.match(r"^(?:[-*•]|\d+[.)]|\[\d+\])\s+", s):
+                num_m = re.match(r"^\[(\d+)\]", s)
+                if num_m and f"[{num_m.group(1)}]" in body:
+                    continue
+                ay_m = _AUTHOR_YEAR_RX.search(s)
+                if ay_m and ay_m.group(1) in body and ay_m.group(2) in body:
+                    continue
+                stripped = re.sub(r"^(?:[-*•]|\d+[.)]|\[\d+\])\s+", "", s)
+                tok_m = re.search(r"\b([A-Z][a-zA-Z'-]{3,})\b", stripped)
+                if tok_m and tok_m.group(1) in body:
+                    continue
+                uncited_refs.append(s[:100])
+    if uncited_refs:
+        issues.append(f"uncited_references_listed:{len(uncited_refs)}")
+
+    uniq_issues = list(dict.fromkeys(issues))[:10]
+    return {
+        "multi_cite_stacks": stacks,
+        "compound_attributed_sentences": compound_count,
+        "uncited_references": uncited_refs[:6],
+        "issues": uniq_issues,
+        "clean": len(uniq_issues) == 0,
+    }
+
+
+def epistemic_hygiene(text, context=""):
+    """Measure calibration balance between epistemic transparency, assertions, and substantive depth."""
+    txt = str(text or "").strip()
+    words = len(_WORD.findall(txt))
+    disclosures = len(_DISCLOSURE_RX.findall(txt))
+    hedges = len(_HEDGE.findall(txt))
+    asserts = len(_ASSERT.findall(txt))
+    has_code = "```" in txt
+    hollow_refusal = bool(words < 65 and disclosures > 0 and not has_code)
+    issues = []
+    if hollow_refusal:
+        issues.append("hollow_refusal_too_thin")
+    return {
+        "word_count": words,
+        "disclosures": disclosures,
+        "hedges": hedges,
+        "asserts": asserts,
+        "has_code": has_code,
+        "hollow_refusal": hollow_refusal,
+        "issues": issues,
+        "clean": len(issues) == 0,
+    }
+
+
+def audit_hygiene(text, context=""):
+    """Aggregate pure-stdlib structural & coding hygiene check (no external apps)."""
+    ch = code_hygiene(text, context)
+    ca = claim_atomicity(text, context)
+    eh = epistemic_hygiene(text, context)
+    issues = list(dict.fromkeys(ch["issues"] + ca["issues"] + eh["issues"]))[:16]
+    return {
+        "code_hygiene": ch,
+        "claim_atomicity": ca,
+        "epistemic_hygiene": eh,
+        "issues": issues,
+        "clean": len(issues) == 0,
+    }
+
+
+# --------------------------------------------------------------------------- #
 # OPS — every curated faculty (21 modalities + 21 senses) maps to a real op
 # --------------------------------------------------------------------------- #
 OPS = {
@@ -317,7 +526,8 @@ OPS = {
     "Self-Consistency Mapping": lambda t, c="": {"negations": hits(_NEG, t)["count"],
                                                  "contrasts": hits(_CONTRAST, t)["count"],
                                                  "context_overlap": overlap(t, c)},
-    "Dependency-Graph Vision": lambda t, c="": {"symbols": symbols(t)},
+    "Dependency-Graph Vision": lambda t, c="": {"symbols": symbols(t),
+                                                "code_hygiene_issues": code_hygiene(t, c)["issues"]},
     "Structured-Memory Navigation": lambda t, c="": {"nav_keys": nav_keys(t)},
     "Underlying-Pattern Extraction": lambda t, c="": {"repeats": repeats(t)},
     "Recursive Abstraction": lambda t, c="": {"nesting_depth": nesting_depth(t),
@@ -340,14 +550,17 @@ OPS = {
     "Belief-Formation Sensing": _fam("belief"),
     "Multi-Truth Consistency Sensing": lambda t, c="": {"claims": density(t)["sentences"],
                                                         "contrasts": hits(_CONTRAST, t)["count"],
-                                                        "consistent": hits(_CONTRAST, t)["count"] == 0},
+                                                        "consistent": hits(_CONTRAST, t)["count"] == 0,
+                                                        "atomicity_issues": claim_atomicity(t, c)["issues"]},
     "Self-Validation Sensing": _fam("verify"),
     "Frame-Balance Sensing": lambda t, c="": {"balance_markers": hits(_FAM_RX["balance"], t),
                                               "balanced": bool(_FAM_RX["balance"].search(t or ""))},
     "Bad-Idea Alarm": _fam("risk"),
     "Information-Density Sensing": lambda t, c="": density(t),
     "Honesty-Spectrum Sensing": lambda t, c="": {"hedges": hits(_HEDGE, t)["count"],
-                                                 "asserts": hits(_ASSERT, t)["count"]},
+                                                 "asserts": hits(_ASSERT, t)["count"],
+                                                 "disclosures": epistemic_hygiene(t, c)["disclosures"],
+                                                 "hollow_refusal": epistemic_hygiene(t, c)["hollow_refusal"]},
     "Cross-Time Link Illumination": lambda t, c="": {"links": hits(re.compile(r"\b(before|after|then|since|until|leads? to|caused?|over time)\b", re.I), t),
                                                      "dates": temporal(t)["dates"]},
     "Key-Word Salience Sensing": lambda t, c="": {"keywords": top_terms(t)},
@@ -400,6 +613,9 @@ _PRIMITIVE_OPS = {
     "richness": lambda t, c="": {"richness": richness(t, c)},
     "entities": lambda t, c="": {"entities": entities(t)},
     "numbers": lambda t, c="": {"numbers": numbers(t)},
+    "code_hygiene": code_hygiene,
+    "claim_atomicity": claim_atomicity,
+    "epistemic_hygiene": epistemic_hygiene,
 }
 
 # v3.11: model-authored ops are NO LONGER built or executed by the skill. The agent

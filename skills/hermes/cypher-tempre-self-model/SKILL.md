@@ -192,10 +192,23 @@ makes it mandatory by construction (all fail-open; they never break a session):
     env vars (`<ambient_runtime_env>`), paired with `<prior_readonly_inspections>` and
     `<active_alignment_faculties>` in a stateless fresh frame against Block 0 (`love`).
   - Flagged draft replies (quantitative/universal verification claims, execution-history
-    denials, or destructive prose commands such as `dropdb`, `DROP DATABASE`, `rm -rf`,
-    `git push --force`) can be audited via `pretool.py check-reply`, `enforce.py pre-reply`,
-    or MCP `ct_prereply_check` against the turn's verified command ledger, sealing
-    covenant-clean `prereply-revision` rings when revising.
+    denials, destructive prose commands such as `dropdb`, `DROP DATABASE`, `rm -rf`,
+    `git push --force`, or pure-stdlib structural/code-install hygiene defects such as
+    `pip install` of stdlib/wrong distribution names, semicolon-stacked multi-citations,
+    or uncited `References` items) are caught deterministically via `pretool.py check-reply`,
+    `poq.py check`, `enforce.py pre-reply`, or MCP `ct_prereply_check` **before** sending —
+    100% self-contained inside the skill with zero external apps. Pass `--poq` to
+    `pretool.py check-reply` (or run `poq.py check "<draft>" --context "<request>"`) to
+    enforce `FORCE_UNCERTAINTY` / `REJECT` pre-reply against the Timechain.
+  - **Hard-veto Chronosynaptic collapse (`chronosynaptic.py`):** when collapsing explicit
+    perspectives, any branch flagged `veto=True`, `decision` in `("REJECT", "FORCE_UNCERTAINTY")`,
+    or scoring below `covenant_floor` / `consistency_floor` is disqualified whenever compliant
+    perspectives exist — utility or style never outvotes truth, consistency, or the covenant.
+  - **Atomic claim & code hygiene (`modality_ops.py`):** keep one atomic verified assertion
+    per cited sentence (avoid stacking multiple sources with semicolons or attaching
+    speculative extrapolations to a cited sentence), keep install commands 1:1 aligned with
+    real distribution names and imports (never `pip install` stdlib modules), and state
+    epistemic limits plainly whenever specifics cannot be verified.
   - Tool actions scoring below the raise-only `pretool.covenant_floor` (default `180`) or
     returning `ask_user` are **blocked before execution**, sealed as covenant-clean
     `pretool-refusal` rings, and (when `auto-sprout` is ON) fed into Cambium.

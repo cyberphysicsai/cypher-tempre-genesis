@@ -107,6 +107,7 @@ def frame(perspective: dict, query: str) -> str:
 PRESERVED_NOTE_FIELDS = {
     "assumptions",
     "confidence",
+    "decision",
     "evidence",
     "findings",
     "notes",
@@ -114,7 +115,9 @@ PRESERVED_NOTE_FIELDS = {
     "recommendations",
     "risks",
     "severity",
+    "uncertainty_required",
     "verdict",
+    "veto",
 }
 KNOWN_NOTE_FIELDS = PRESERVED_NOTE_FIELDS | {
     "brightness",
@@ -203,7 +206,44 @@ def public_perspective(perspective, decision=None):
     return out
 
 
-def choose_explicit_perspective(perspectives, winner=None):
+def _is_perspective_disqualified(perspective, *, covenant_floor=150, consistency_floor=120):
+    """Hard PoQ veto check: a vetoed, rejected, FORCE_UNCERTAINTY, or sub-floor
+    perspective cannot outvote PoQ-compliant perspectives via raw mean score."""
+    if perspective.get("veto"):
+        return True
+    dec = str(perspective.get("decision") or perspective.get("verdict") or "").strip().upper()
+    if dec in ("REJECT", "FORCE_UNCERTAINTY", "VETO"):
+        return True
+    scores = perspective.get("scores") or {}
+    cov = scores.get("covenant")
+    cons = scores.get("consistency")
+    if cov is not None and cov < covenant_floor:
+        return True
+    if cons is not None and cons < consistency_floor:
+        return True
+    return False
+
+
+def collapse_verdict(perspectives, winner=None, *, covenant_floor=150, consistency_floor=120):
+    """Choose the highest-truth perspective with hard PoQ veto enforcement.
+
+    Any perspective failing covenant/consistency floors or flagged with veto/REJECT/
+    FORCE_UNCERTAINTY is disqualified whenever compliant perspectives exist, preventing
+    high-utility ungrounded branches from outvoting truth-preserving branches.
+    """
+    disqualified = [
+        p["index"] for p in perspectives
+        if _is_perspective_disqualified(
+            p, covenant_floor=covenant_floor, consistency_floor=consistency_floor
+        )
+    ]
+    any_uncertainty = any(
+        bool(p.get("uncertainty_required"))
+        or str(p.get("decision") or p.get("verdict") or "").strip().upper() == "FORCE_UNCERTAINTY"
+        for p in perspectives
+    )
+    veto_triggered = bool(disqualified) or any_uncertainty
+
     if winner:
         winner_s = str(winner).strip()
         matches = []
@@ -215,14 +255,54 @@ def choose_explicit_perspective(perspectives, winner=None):
             matches = [p for p in perspectives if p["name"].lower() == wanted]
         if len(matches) != 1:
             raise ValueError(f"winner {winner!r} did not match exactly one perspective")
-        return matches[0]
+        chosen = matches[0]
+    else:
+        hinted = [p for p in perspectives if p.get("chosen_hint")]
+        if len(hinted) > 1:
+            raise ValueError("multiple perspectives were marked chosen/selected; pass --winner to disambiguate")
+        if hinted:
+            chosen = hinted[0]
+        else:
+            eligible = [p for p in perspectives if p["index"] not in disqualified]
+            if eligible:
+                chosen = max(
+                    eligible,
+                    key=lambda p: (
+                        p["value"],
+                        (p.get("scores") or {}).get("covenant", 0),
+                        (p.get("scores") or {}).get("consistency", 0),
+                        -p["index"],
+                    ),
+                )
+            else:
+                # All branches triggered PoQ vetoes: pick highest covenant -> consistency -> value
+                chosen = max(
+                    perspectives,
+                    key=lambda p: (
+                        (p.get("scores") or {}).get("covenant", 0),
+                        (p.get("scores") or {}).get("consistency", 0),
+                        p["value"],
+                        -p["index"],
+                    ),
+                )
+                any_uncertainty = True
+                veto_triggered = True
 
-    hinted = [p for p in perspectives if p.get("chosen_hint")]
-    if len(hinted) > 1:
-        raise ValueError("multiple perspectives were marked chosen/selected; pass --winner to disambiguate")
-    if hinted:
-        return hinted[0]
-    return max(perspectives, key=lambda p: (p["value"], -p["index"]))
+    return {
+        "winner": chosen,
+        "veto_triggered": veto_triggered,
+        "disqualified_indices": disqualified,
+        "uncertainty_required": any_uncertainty,
+    }
+
+
+def choose_explicit_perspective(perspectives, winner=None, *, covenant_floor=150, consistency_floor=120):
+    return collapse_verdict(
+        perspectives,
+        winner=winner,
+        covenant_floor=covenant_floor,
+        consistency_floor=consistency_floor,
+    )["winner"]
 
 
 class Node:
@@ -624,12 +704,14 @@ class ChronosynapticTree:
             normalize_perspective_note(note, i)
             for i, note in enumerate(raw_perspectives, start=1)
         ]
-        chosen = choose_explicit_perspective(perspectives, winner=winner)
+        cv = collapse_verdict(perspectives, winner=winner)
+        chosen = cv["winner"]
         synthesis = top.get("synthesis") or chosen["summary"]
         rejected = [p for p in perspectives if p["index"] != chosen["index"]]
         forks_report = [
             {"perspective": p["name"], "kind": p["kind"], "value": p["value"],
-             "decision": "sealed" if p["index"] == chosen["index"] else "rejected"}
+             "decision": "sealed" if p["index"] == chosen["index"] else (
+                 "vetoed" if p["index"] in cv["disqualified_indices"] else "rejected")}
             for p in sorted(perspectives, key=lambda item: item["value"], reverse=True)
         ]
 
@@ -645,7 +727,8 @@ class ChronosynapticTree:
             "perspectives": [
                 public_perspective(
                     p,
-                    decision="sealed" if p["index"] == chosen["index"] else "rejected",
+                    decision="sealed" if p["index"] == chosen["index"] else (
+                        "vetoed" if p["index"] in cv["disqualified_indices"] else "rejected"),
                 )
                 for p in perspectives
             ],
@@ -655,6 +738,9 @@ class ChronosynapticTree:
             ],
             "collapsed_from": len(perspectives),
             "sealed_one_of": 1,
+            "veto_triggered": cv["veto_triggered"],
+            "disqualified_perspectives": cv["disqualified_indices"],
+            "uncertainty_required": cv["uncertainty_required"],
             "score_basis": "model-supplied explicit perspective notes",
         }
         for field in ("audit_id", "scope", "repo", "commit", "source"):
