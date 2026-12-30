@@ -288,8 +288,11 @@ def test_v337_meta_citation_pinpoint_fragility_scope_and_code_senses():
     # 5. Enhanced Coding Completeness & Cross-Language API Coherence
     code_bad = (
         "# Benchmarking `data.table::rbindlist()` and `XML::xmlEventParse()`\n"
-        "```elixir\nGeo.JSON.decode(File.read!(\"a.geojson\"))\n```\n"
-        "```r\nbench::mark(x, mem_alloc = TRUE)\n```\n"
+        "```bash\nbrew install libcurl\n```\n"
+        "```elixir\nGeo.JSON.decode(File.read!(\"a.geojson\"))\n"
+        "raw |> Jason.decode!() |> Geo.JSON.decode()\n"
+        "use Rustler, otp_app: :app, crate: \"native_lib\"\n```\n"
+        "```r\nxml2::xml2_version()\nbench::mark(x, mem_alloc = TRUE)\n```\n"
         "```python\nfor x in items:\n"
     )
     ch = modality_ops.code_hygiene(code_bad)
@@ -297,6 +300,10 @@ def test_v337_meta_citation_pinpoint_fragility_scope_and_code_senses():
     joined_ch = " ".join(ch["issues"])
     assert "unclosed_code_fence_truncated" in joined_ch
     assert "elixir_geo_json_decode_raw_string" in joined_ch
+    assert "elixir_piped_zero_arg_call:" in joined_ch
+    assert "elixir_rustler_crate_string" in joined_ch
+    assert "homebrew_invalid_formula_libcurl" in joined_ch
+    assert "r_xml2_invalid_fn_xml2_version" in joined_ch
     assert "r_bench_mark_invalid_kwarg" in joined_ch
     assert "empty_parens_prose_pkg_call:data.table::rbindlist()" in joined_ch
 

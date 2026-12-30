@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.37.1 - 2026-12-30
+
+Cross-language coding precision and literal-scope tightening based on HalluHard Wave 3A
+forensics — pure Python stdlib, zero external apps.
+
+### Added
+- **Cross-Language Coding Precision (`modality_ops.code_hygiene`, `pretool.py`).**
+  - Detects Elixir zero-arg piped external calls (`|> Module.fn()`) that obscure explicit
+    argument binding, Elixir `use Rustler, crate: "..."` string-vs-atom argument errors,
+    invalid Homebrew `brew install libcurl` (correct formula: `curl`), and R `xml2::xml2_version`
+    (correct export: `xml2::libxml2_version`).
+- **Literal-Scope Gloss Tightening (`modality_ops.literal_scope_isolation`).**
+  - Broadens detection of study-design/QC/application recommendations attached directly onto
+    cited canonical reference sentences.
+
 ## v3.37.0 - 2026-12-30
 
 Five new self-contained, pure-stdlib anti-hallucination modalities and senses forged from

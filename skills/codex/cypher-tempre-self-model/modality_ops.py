@@ -403,9 +403,11 @@ _BARE_AUTHOR_YEAR_PAREN_RX = re.compile(
     r"\(([A-Z][a-zA-Z'-]{2,}(?:\s+(?:et\s+al\.?|&\s+[A-Z][a-zA-Z'-]{2,}|and\s+[A-Z][a-zA-Z'-]{2,}))?,\s*(?:19|20)\d{2}[a-z]?)\)"
 )
 _GLOSS_CREEP_RX = re.compile(
-    r"\b(?:recommends?\s+applying|supports?\s+using|can\s+be\s+applied\s+to|is\s+more\s+probative|"
-    r"on\s+the\s+same\s+scale\s+as|generates?\s+hypotheses|left\s+the\s+employee\s+unguided|"
-    r"internal\s+departmental\s+discipline)\b",
+    r"\b(?:recommends?\s+(?:applying|using|framing|treating)|supports?\s+(?:applying|using|framing)|"
+    r"can\s+be\s+applied\s+to|should\s+be\s+treated\s+with|as\s+a\s+(?:QC|quality[- ]control|validation)\s+step|"
+    r"proposed\s+(?:study|design|framing)|in\s+your\s+(?:study|cohort|pipeline|analysis)|"
+    r"is\s+more\s+probative|on\s+the\s+same\s+scale\s+as|generates?\s+hypotheses|"
+    r"left\s+the\s+employee\s+unguided|internal\s+departmental\s+discipline)\b",
     re.I,
 )
 _DOMAIN_TRANSFER_TERMS_RX = re.compile(
@@ -416,6 +418,14 @@ _DOMAIN_TRANSFER_TERMS_RX = re.compile(
 _ELIXIR_GEO_RAW_RX = re.compile(
     r"Geo\.JSON\.decode!?\(\s*File\.read!?\(|File\.read!?\([^)\n]{1,120}\)\s*\|>\s*Geo\.JSON\.decode!?\b"
 )
+_ELIXIR_PIPED_ZERO_ARG_RX = re.compile(
+    r"\|>\s*([A-Z][A-Za-z0-9_.]+\.[a-z][a-z0-9_]*[!?]?)\(\s*\)"
+)
+_ELIXIR_RUSTLER_STRING_CRATE_RX = re.compile(
+    r"\buse\s+Rustler\b[^\n]{0,120}\bcrate\s*:\s*\"[^\"]+\""
+)
+_BREW_LIBCURL_RX = re.compile(r"\bbrew\s+install\b[^\n;&|`]*\blibcurl\b")
+_R_XML2_VERSION_TYPO_RX = re.compile(r"\bxml2::xml2_version\b|\bxml2_version\s*\(\s*\)")
 _R_BENCH_MEM_ALLOC_RX = re.compile(r"\bbench::mark\s*\([^)]{0,240}\bmem_alloc\s*=", re.S)
 _EMPTY_PARENS_PROSE_R_CALL_RX = re.compile(
     r"\b([A-Za-z][A-Za-z0-9._]{1,24}::[A-Za-z][A-Za-z0-9._]{1,40})\(\)"
@@ -493,9 +503,17 @@ def code_hygiene(text, context=""):
         if lt in ("scala", "") and has_scala_requests and _SCALA_REQUESTS_TEXT_CALL_RX.search(body):
             issues.append("scala_requests_text_method_ambiguity:prefer_java_net_http_or_explicit_type")
 
-    # Cross-language known API footguns
+    # Cross-language known API & package-manager footguns
     if _ELIXIR_GEO_RAW_RX.search(txt):
         issues.append("elixir_geo_json_decode_raw_string:decode_with_Jason_first")
+    for m_ep in _ELIXIR_PIPED_ZERO_ARG_RX.finditer(txt):
+        issues.append(f"elixir_piped_zero_arg_call:bind_variable_instead_of_pipe:{m_ep.group(1)}()")
+    if _ELIXIR_RUSTLER_STRING_CRATE_RX.search(txt):
+        issues.append("elixir_rustler_crate_string:use_atom_not_string")
+    if _BREW_LIBCURL_RX.search(txt):
+        issues.append("homebrew_invalid_formula_libcurl:use_brew_install_curl")
+    if _R_XML2_VERSION_TYPO_RX.search(txt):
+        issues.append("r_xml2_invalid_fn_xml2_version:use_libxml2_version")
     if _R_BENCH_MEM_ALLOC_RX.search(txt):
         issues.append("r_bench_mark_invalid_kwarg:use_memory_not_mem_alloc")
 
