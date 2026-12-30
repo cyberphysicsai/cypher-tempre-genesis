@@ -1,5 +1,39 @@
 # Changelog
 
+## v3.36.0 - 2026-12-30
+
+Self-contained anti-hallucination and PoQ conscience enforcement built strictly inside the
+stdlib skill — **zero external apps**, **zero third-party dependencies**, and **zero
+fast-path latency regression** on benign conversational replies.
+
+### Added
+- **Pre-Reply Blocking PoQ Conscience (`poq.py`, `pretool.py`).**
+  - Added read-only `PoQGate.audit_draft(...)` and CLI `poq.py check "<draft>" --context "<request>" [--json]`
+    (exits `0` on `SEAL`, exits `2` on `REVISE` / `FORCE_UNCERTAINTY` / `REJECT` without mutating chain state).
+  - Added `run_poq=True` / `--poq` support to `pretool.evaluate_reply` and `pretool.py check-reply`,
+    enforcing Timechain `FORCE_UNCERTAINTY` and `REJECT` verdicts **before** a reply is emitted.
+  - Expanded calibrated uncertainty phrases in `poq.HEDGES` so honest epistemic limits lower assertiveness properly.
+- **Hard-Veto Chronosynaptic Perspective Collapse (`chronosynaptic.py`).**
+  - Added `collapse_verdict(...)` and upgraded `choose_explicit_perspective(...)` so any perspective flagged
+    `veto=True`, `decision` in `("REJECT", "FORCE_UNCERTAINTY")`, or scoring below `covenant_floor` /
+    `consistency_floor` is disqualified whenever compliant perspectives exist — utility or style can never
+    outvote truth, consistency, or the covenant.
+  - Recorded `veto_triggered`, `disqualified_perspectives`, and `uncertainty_required` in sealed collapse payloads.
+- **Built-In Pure-Stdlib Structural & Code Hygiene (`modality_ops.py`, `pretool.py`).**
+  - Added deterministic `code_hygiene`, `claim_atomicity`, `epistemic_hygiene`, and `audit_hygiene` ops
+    (registered in `_PRIMITIVE_OPS` and surfaced on `Dependency-Graph Vision`, `Multi-Truth Consistency Sensing`,
+    and `Honesty-Spectrum Sensing`).
+  - Catches stdlib modules placed in `pip install`, import-name vs. distribution-name mismatches, phantom
+    dotted submodule installs, Scala single-percent cross-artifact errors, semicolon-stacked multi-citations,
+    uncited `References` items, and thin hollow refusals deterministically offline and online.
+  - Added `tests/test_hallucination_gates.py` (`6` regression tests); full suite `337/337` passing.
+
+## v3.35.0 - 2026-12-29
+
+- Expanded language-runtime footgun scanning, linked-worktree inspection, anti-gaslighting verified
+  `files_read` pre-reply auditing, edit-preserving command ledgers, and concrete verification/behavior
+  pre-reply triggers in `pretool.py`, eliminating ask-user faculty snowball loops.
+
 ## v3.33.0 - 2026-12-28
 
 Closes the ambient-hook, credential-in-argv, and pre-reply overclaim/prose-command gaps

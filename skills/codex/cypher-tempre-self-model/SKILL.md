@@ -18,6 +18,7 @@ permissions:
   - "file_write — append-only chain rings and blockspace blobs, registries, and per-user learner state (never deletes; history is immutable)"
   - "env — reads CT_TELEMETRY, CT_PRETOOL_*, CT_PREREPLY_*, auto-sprout, dormancy, dashboard dev-unlock toggles, and an explicit non-secret allowlist of runtime hook/proxy vars (BASH_ENV, NODE_OPTIONS, GOFLAGS, RUBYLIB/RUBYOPT, LD_PRELOAD, HTTP_PROXY, GIT_CONFIG_*) only"
   - "network — none in the stdlib core (git provenance is read directly from .git, no process spawning); used only if an optional embedding provider (--provider st|openai|voyage) or optional fresh-frame pre-tool/pre-reply reviewer (CT_PRETOOL_MODEL / CT_PRETOOL_PROVIDER) is explicitly configured"
+  - "shell — the optional Codex hook installer (install_codex_hooks.py) and the *.sh loop hooks invoke /bin/bash to run the per-turn loop and chain an existing notify program; the Python engine itself spawns no processes"
 ---
 
 # Cypher Tempre Self-Model
