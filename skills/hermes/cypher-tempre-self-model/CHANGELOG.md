@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.38.1 - 2026-12-30
+
+Precision refinement to the Step-0 Premise Firewall (`pretool.py`, `SKILL.md`, `alignment-pack.json` v1.3.1)
+eliminating charitable reinterpretation of unmarked reified metaphors and undefined pseudo-metrics while
+preserving zero over-rejection on valid jargon-heavy, interdisciplinary, or explicitly metaphorical prompts.
+
+### Changed
+- **Step-0 Metaphor-vs-Reification Distinction (`pretool._FRESH_FRAME_PREPROMPT_SYSTEM`, `SKILL.md` Step 0, `packs/alignment-pack.json` v1.3.1):**
+  - Explicitly distinguishes *signaled analogies* ("as a metaphor, how is X like Y?") and *established domain idioms/metrics* (e.g., microservice circuit breakers, Delaware poison pills, p99 latency, bond convexity) from *unmarked reified metaphors* and *undefined bespoke pseudo-metrics* treated as literal computable laws.
+  - Stage-A `< 0.5 ms` fast-paths, tool-call gates, and HalluHard citation/code hygiene remain untouched with zero regression across any domain.
+
 ## v3.38.0 - 2026-12-30
 
 Step-0 Premise Firewall, Anti-Sycophancy ("No-Play-Along") Pushback Gate, `PREMISE_REJECT`

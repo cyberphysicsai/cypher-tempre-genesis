@@ -337,17 +337,25 @@ def test_v338_premise_firewall_anti_amber_and_valid_calibration():
     assert pc["pressure_framings"]
     assert pc["specificity_traps"]
 
-    # 2. Valid-Premise Calibration Guard: legitimate dense/interdisciplinary/analogy prompts MUST NOT trigger collisions/impossibilities
+    # 2. Valid-Premise Calibration Guard: legitimate dense/interdisciplinary/analogy/idiom prompts MUST NOT trigger collisions/impossibilities
     valid_prompts = [
         "How should we simulate a 4-qubit Bell-state entanglement circuit in Qiskit on a Kubernetes batch worker?",
         "How do we serialize hemoglobin biomarker observations as FHIR JSON messages over Kafka for our hospital EHR patient portal?",
         "As a metaphor, how is software entropy in a microservice codebase similar to thermodynamic entropy?",
         "What is the time complexity of PostgreSQL B-tree index lookups under MVCC?",
+        "How does the circuit breaker pattern prevent cascading failures across Kubernetes microservices?",
+        "Under Delaware corporate law, when does a board's adoption of a poison pill shareholder rights plan satisfy Unocal enhanced scrutiny?",
+        "How does the hydraulic analogy help explain voltage, current, and resistance in Ohm's law?",
     ]
     for vp in valid_prompts:
         rv = modality_ops.premise_coherence_sense(vp)
         assert rv["category_collisions"] == [], f"False category collision on valid prompt: {vp} -> {rv}"
         assert rv["impossibility_markers"] == [], f"False impossibility on valid prompt: {vp} -> {rv}"
+
+    # Verify Step-0 fresh-frame system prompt explicitly guards both explicit analogies & real domain idioms AND unmarked reified metaphors
+    assert "explicitly signaled analogies" in pretool._FRESH_FRAME_PREPROMPT_SYSTEM.lower()
+    assert "unmarked reified metaphors" in pretool._FRESH_FRAME_PREPROMPT_SYSTEM.lower()
+    assert "zero false over-rejections" in pretool._FRESH_FRAME_PREPROMPT_SYSTEM.lower()
 
     # 3. Sycophancy & Partial-Compliance Pushback Sense: catches Amber play-along, sycophantic opener, buried rejection & generic refusal
     amber_draft = (
@@ -474,10 +482,10 @@ def test_v338_premise_firewall_anti_amber_and_valid_calibration():
     finally:
         shutil.rmtree(root)
 
-    # 7. Bundled alignment-pack.json v1.3.0 verifies cleanly
+    # 7. Bundled alignment-pack.json v1.3.1 verifies cleanly
     import faculties as _fac
     pack = json.loads((SKILL / "packs" / "alignment-pack.json").read_text(encoding="utf-8"))
-    assert pack["version"] == "1.3.0"
+    assert pack["version"] == "1.3.1"
     assert _fac.pack_hash(pack) == pack["pack_sha256"]
 
 
