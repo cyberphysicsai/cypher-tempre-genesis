@@ -1,5 +1,49 @@
 # Changelog
 
+## v3.39.0 - 2026-12-31
+
+Long-term episodic and multimodal memory architecture release: promotes all 18 battle-tested
+general memory modalities and senses (`E17–E34`) into native stdlib `modality_ops.py` +
+bundled hash-verified `packs/memory-recall-v1.json`, upgrades `hippocampus.py` SQLite WAL
+index to schema v3 with lossless structured facets and zero-API Ring-to-Ring expansion,
+adds unlabeled memory consolidation to `dream.py`, and adds memory-scoped
+`TRUNCATED_SOURCE_RISK` alerts to `poq.py` — 100% pure Python stdlib, zero overhead or
+behavior change on non-memory coding, alignment, or premise-firewall turns.
+
+### Added
+- **Bundled Memory Recall Faculty Pack `v1.0.0` (`packs/memory-recall-v1.json`) & Native Stdlib Ops (`modality_ops.py`):**
+  - Ships 18 domain-routed (`category: "memory"`) faculties (`E17–E34`) with verified canonical
+    `pack_sha256` and native executable stdlib operators registered in `modality_ops.PACK_OPS` and
+    `_PRIMITIVE_OPS` — importable on any fresh install via
+    `python3 faculties.py import packs/memory-recall-v1.json`:
+    spatiotemporal cross-modal episode bridging, boilerplate-immune chronological supersession,
+    personal entity & alias resolution, multi-hop query decomposition, exhaustive list-recall
+    verification, evidence-sufficiency calibration, autobiographical timeline matching,
+    cross-modal noisy-caption grounding, geo-temporal facet planning, entity-attribute & calc
+    verification, unlabeled entity consolidation, zero-API Ring-to-Ring semantic expansion,
+    metadata-rebrand drift & EXIF-UTC delta audits, POS-acquirer receipt raw OCR disambiguation,
+    lossless sensor-envelope & media-physics sensing, summary/OCR repetition-loop degeneration
+    quarantine, causal-kinematics temporal inference, and `<= 30s` sandwiched burst-closure +
+    multi-level geo-administrative hierarchy parsing.
+- **Hippocampus Schema v3 Structured Memory Organs (`hippocampus.py`):**
+  - Adds derived `ring_meta` SQLite table preserving timestamps, locations, boilerplate-immune
+    supersession state tags (`CONFIRMED_OR_FINAL`, `AMENDED_OR_UPDATED`, `CANCELLED_OR_SUPERSEDED`,
+    `NEUTRAL`), lossless sensor-envelope JSON (`duration`, `file_size`, `bitrate`, `camera_settings`,
+    `codec`, `device`), entities, and automatic OCR/summary repetition-loop sanitization at ingest.
+  - Adds 6 pure-stdlib sub-millisecond query organs and CLI commands: `similar` (zero-API local
+    cosine expansion from anchor rings), `facets` (hierarchical country-first geo-temporal rollup),
+    `sweep` (lossless date-window sweep with state/sensor/degeneration badges), `field-grep`
+    (regex scoped strictly away from location-string noise), `burst` (`+/- window` sibling scan
+    with `<= 30s` tight-burst flags), and `lineage` (chronological supersession state timeline).
+- **Unlabeled Memory Consolidation (`dream.py consolidate` & `Dream.run()`):**
+  - Materializes `chain/hippocampus/entity_directory.json` (entity counts, date spans, and
+    co-occurring visual/categorical attributes) and `chain/hippocampus/episode_timeline.txt`
+    purely from the agent's own verified rings during dream cycles.
+- **Memory-Scoped `TRUNCATED_SOURCE_RISK` Advisory (`poq.py`):**
+  - When `evidence_texts` are passed to `PoQGate.evaluate()`, detects repetition-loop OCR/VLM
+    degeneration and flags `truncated_source_risk: true` so truncated receipt/document tails
+    never silently masquerade as complete figures.
+
 ## v3.38.1 - 2026-12-30
 
 Precision refinement to the Step-0 Premise Firewall (`pretool.py`, `SKILL.md`, `alignment-pack.json` v1.3.1)

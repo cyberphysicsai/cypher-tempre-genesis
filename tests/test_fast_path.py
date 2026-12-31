@@ -442,8 +442,8 @@ def test_ct_mcp_and_worker():
 def test_bundle_py_parity_and_skill_md():
     py_files = [
         "_accel.py", "almanac.py", "audit.py", "calibrators.py", "cambium.py",
-        "ct_mcp.py", "dormancy.py", "embed.py", "enforce.py", "faculties.py",
-        "guard.py", "hippocampus.py", "immune.py", "policy.py", "poq.py",
+        "ct_mcp.py", "dormancy.py", "dream.py", "embed.py", "enforce.py", "faculties.py",
+        "guard.py", "hippocampus.py", "immune.py", "modality_ops.py", "policy.py", "poq.py",
         "pretool.py", "recall.py", "recall_cli.py", "registry_store.py",
         "replay.py", "router.py", "telemetry.py", "timechain.py",
     ]
@@ -457,6 +457,9 @@ def test_bundle_py_parity_and_skill_md():
     pack_ref = (SKILL / "packs" / "alignment-pack.json").read_bytes()
     check("bundle parity: packs/alignment-pack.json identical across all 5 bundles",
           all((b / "packs" / "alignment-pack.json").exists() and (b / "packs" / "alignment-pack.json").read_bytes() == pack_ref for b in BUNDLES[1:]))
+    mem_pack_ref = (SKILL / "packs" / "memory-recall-v1.json").read_bytes()
+    check("bundle parity: packs/memory-recall-v1.json identical across all 5 bundles",
+          all((b / "packs" / "memory-recall-v1.json").exists() and (b / "packs" / "memory-recall-v1.json").read_bytes() == mem_pack_ref for b in BUNDLES[1:]))
     ref_skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     for b in BUNDLES[1:]:
         name = b.parent.name

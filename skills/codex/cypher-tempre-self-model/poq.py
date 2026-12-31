@@ -508,6 +508,23 @@ class PoQGate:
             verdict["specifics_total"] = total
             if missing:
                 verdict["specifics_missing"] = missing[:10]
+            # v3.39.0 E32: alert PoQ when declared evidence contains OCR/VLM repetition-loop truncation
+            try:
+                import modality_ops
+                degen_hits = [
+                    i for i, et in enumerate(evidence_texts)
+                    if modality_ops.summary_degeneration_quarantine_sense("", et)["degeneration_detected"]
+                ]
+                if degen_hits:
+                    verdict["truncated_source_risk"] = True
+                    verdict["degenerated_evidence_indices"] = degen_hits[:8]
+                    verdict["reasons"].append(
+                        f"TRUNCATED_SOURCE_RISK: {len(degen_hits)} declared evidence item(s) exhibit "
+                        f"repetition-loop OCR/summary degeneration — final totals or tail details may be "
+                        f"truncated; reconcile against raw source or alternate receipts before asserting exact figures."
+                    )
+            except Exception:
+                pass
             floor = self.t.get("entity_grounding_floor", 128)
             enforce = bool(self.t.get("entity_grounding_enforce")) or \
                 os.environ.get("CT_ENTITY_GATE", "") == "1"

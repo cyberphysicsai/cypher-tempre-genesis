@@ -44,6 +44,7 @@ RUNTIME_SOURCE_ALLOWLIST=(
   cypher-tempre-self-model/pretool.py
   cypher-tempre-self-model/pre_tool_hook.sh
   cypher-tempre-self-model/packs/alignment-pack.json
+  cypher-tempre-self-model/packs/memory-recall-v1.json
 )
 if [[ "$MODE" == "--all" ]]; then
   for r in claude codex hermes nanoclaw openclaw; do

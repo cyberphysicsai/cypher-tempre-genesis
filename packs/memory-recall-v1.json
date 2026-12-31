@@ -1,0 +1,480 @@
+{
+  "pack_format": 1,
+  "name": "cypher-tempre-memory-recall",
+  "version": "1.0.0",
+  "domain": "episodic-multimodal-memory",
+  "author": "cyberphysicsai",
+  "created_at": "2026-12-31T04:35:00+00:00",
+  "donor": {
+    "genesis_name": "CypherTempre",
+    "chain_head_index": null,
+    "chain_head_hash": null
+  },
+  "faculties": [
+    {
+      "kind": "modality",
+      "name": "Spatiotemporal Cross-Modal Episode Bridge Modality",
+      "category": "memory",
+      "function": "Bridge emails, photos, videos, and notes into unified spatiotemporal episodes using temporal windows and GPS/city proximity.",
+      "seed_terms": [
+        "episode",
+        "bridge",
+        "spatiotemporal",
+        "cross-modal",
+        "timestamp",
+        "gps",
+        "window",
+        "trip",
+        "dinner",
+        "receipt"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Spatiotemporal Cross-Modal Episode Bridge Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Chronological Supersession & State-Delta Sense",
+      "category": "memory",
+      "function": "Distinguish genuine cancellations, refunds, reschedulings, and amendments from standard cancellation-policy boilerplate so memory always returns the final authoritative state.",
+      "seed_terms": [
+        "cancelled",
+        "rescheduled",
+        "updated",
+        "refund",
+        "superseded",
+        "modified",
+        "lineage",
+        "latest",
+        "final",
+        "replaced"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Chronological Supersession & State-Delta Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Personal Entity & Alias Resolution Sense",
+      "category": "memory",
+      "function": "Resolve proper entities, relationship terms, alphanumeric confirmation codes, and UK/US lexical aliases across long-horizon personal and project logs.",
+      "seed_terms": [
+        "alias",
+        "entity",
+        "nickname",
+        "relationship",
+        "confirmation",
+        "booking",
+        "reference",
+        "code",
+        "flatmate",
+        "holiday"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Personal Entity & Alias Resolution Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Multi-Hop Query-Decomposition & Constraint-Extraction Modality",
+      "category": "memory",
+      "function": "Classify memory queries into exact output contracts (list_recall IDs vs exact numbers vs temporal updates vs open-ended synthesis) and plan multi-hop retrieval.",
+      "seed_terms": [
+        "recall",
+        "retrieve",
+        "list",
+        "count",
+        "how many",
+        "how much",
+        "total",
+        "ids",
+        "multipart",
+        "decompose"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Multi-Hop Query-Decomposition & Constraint-Extraction Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Exhaustive List-Recall & Deduplicated Count-Ledger Modality",
+      "category": "memory",
+      "function": "Verify every emitted memory ID verbatim against retrieved rings and detect <=120s burst-photo clusters before finalizing exhaustive lists or counts.",
+      "seed_terms": [
+        "exhaustive",
+        "ledger",
+        "deduplicate",
+        "burst",
+        "photo",
+        "video",
+        "ids",
+        "collection",
+        "slides",
+        "moments"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Exhaustive List-Recall & Deduplicated Count-Ledger Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Evidence-Sufficiency & PoQ Abstention Calibration Sense",
+      "category": "memory",
+      "function": "Audit draft memory answers for ungrounded IDs, numeric literals, or entities against retrieved evidence, balancing honest abstention against cross-modal recall.",
+      "seed_terms": [
+        "grounding",
+        "sufficiency",
+        "abstain",
+        "unknown",
+        "ungrounded",
+        "verify",
+        "evidence",
+        "audit",
+        "hallucinated"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Evidence-Sufficiency & PoQ Abstention Calibration Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Autobiographical Life-Timeline Consolidation Modality",
+      "category": "memory",
+      "function": "Anchor multi-year queries against the agent's consolidated unlabeled episode timeline before narrowing to specific date windows.",
+      "seed_terms": [
+        "timeline",
+        "autobiography",
+        "history",
+        "chronology",
+        "past",
+        "years",
+        "months",
+        "episode",
+        "travel",
+        "sessions"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Autobiographical Life-Timeline Consolidation Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Cross-Modal SGM Noise-Tolerant Grounding & Anchor-Read Modality",
+      "category": "memory",
+      "function": "Read full verbatim anchor rings and synthesize across noisy visual captions when spatiotemporal proximity with confirmed emails or logs proves shared event identity.",
+      "seed_terms": [
+        "caption",
+        "visual",
+        "anchor",
+        "cross-modal",
+        "noisy",
+        "photo",
+        "video",
+        "menu",
+        "dish",
+        "poster"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Cross-Modal SGM Noise-Tolerant Grounding & Anchor-Read Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Timechain Structured Geo-Temporal Facet Aggregation Modality",
+      "category": "memory",
+      "function": "Route global aggregation and exhaustive day/trip sweeps to direct SQLite Hippocampus facets instead of lossy top-k vector cutoffs.",
+      "seed_terms": [
+        "facet",
+        "aggregate",
+        "countries",
+        "cities",
+        "hotels",
+        "conferences",
+        "every",
+        "all",
+        "sweep",
+        "global"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Timechain Structured Geo-Temporal Facet Aggregation Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Entity-Attribute Transfer & Precision Calculation Verification Sense",
+      "category": "memory",
+      "function": "Transfer proper names (pets, people, venues) to observable visual attributes for media queries and audit currency, timezone, and arithmetic totals.",
+      "seed_terms": [
+        "attribute",
+        "transfer",
+        "currency",
+        "arithmetic",
+        "timezone",
+        "duration",
+        "sum",
+        "spent",
+        "cost",
+        "nights"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Entity-Attribute Transfer & Precision Calculation Verification Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Unlabeled Personal Entity & Visual-Attribute Consolidation Modality",
+      "category": "memory",
+      "function": "Query the dream-consolidated unlabeled entity directory to expand proper names into co-occurring visual and categorical descriptors.",
+      "seed_terms": [
+        "directory",
+        "entity",
+        "pet",
+        "cat",
+        "dog",
+        "visual",
+        "descriptor",
+        "profile",
+        "consolidated",
+        "bridge"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Unlabeled Personal Entity & Visual-Attribute Consolidation Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Zero-API Ring-to-Ring Semantic Neighborhood Expansion Modality",
+      "category": "memory",
+      "function": "Expand verified anchor rings via zero-API local cosine similarity over stored SQLite ring embeddings to recover paraphrased memories sharing zero lexical tokens.",
+      "seed_terms": [
+        "similar",
+        "neighborhood",
+        "embedding",
+        "cosine",
+        "offline",
+        "anchor",
+        "paraphrase",
+        "semantic",
+        "expand"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Zero-API Ring-to-Ring Semantic Neighborhood Expansion Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Metadata-Rebrand Drift, Burst-Sibling, Field-Scoped Sweep & EXIF-UTC Delta Modality",
+      "category": "memory",
+      "function": "Detect post-hoc geocoding/venue rebrands against contemporaneous receipts/OCR, rescue OCR-failed burst siblings, scope regex sweeps away from location noise, and audit EXIF-vs-UTC deltas.",
+      "seed_terms": [
+        "rebrand",
+        "geocode",
+        "sibling",
+        "burst",
+        "field-grep",
+        "exif",
+        "utc",
+        "offset",
+        "lossless",
+        "timelapse"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Metadata-Rebrand Drift, Burst-Sibling, Field-Scoped Sweep & EXIF-UTC Delta Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "POS-Acquirer Receipt & Taxi-License OCR Disambiguation Modality",
+      "category": "memory",
+      "function": "Override VLM receipt mis-captioning (bank/cafe/store hallucinations and misread totals) by parsing raw POS acquirer OCR, taxi licenses, route addresses, and European comma-decimal amounts.",
+      "seed_terms": [
+        "receipt",
+        "taxi",
+        "pos",
+        "acquirer",
+        "importe",
+        "licencia",
+        "ocr",
+        "reimburse",
+        "fare",
+        "terminal"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "POS-Acquirer Receipt & Taxi-License OCR Disambiguation Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Lossless Sensor-Envelope & Media-Physics Sense",
+      "category": "memory",
+      "function": "Inspect structured media sensor telemetry (duration, file_size, bitrate, resolution, codec, device, camera_settings, focal_length) for slow-motion, timelapse, zoom, and physical-signal queries.",
+      "seed_terms": [
+        "slow-motion",
+        "timelapse",
+        "duration",
+        "bitrate",
+        "fps",
+        "resolution",
+        "codec",
+        "focal",
+        "camera",
+        "sensor"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Lossless Sensor-Envelope & Media-Physics Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Summary-Degeneration & OCR Repetition-Loop Quarantine Sense",
+      "category": "memory",
+      "function": "Detect VLM/OCR repetition-loop collapse and silent tail truncation, quarantine spam lines before indexing, and alert PoQ with TRUNCATED_SOURCE_RISK before asserting receipt totals.",
+      "seed_terms": [
+        "degeneration",
+        "repetition",
+        "loop",
+        "truncated",
+        "quarantine",
+        "corrupted",
+        "ocr",
+        "spam",
+        "entropy"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Summary-Degeneration & OCR Repetition-Loop Quarantine Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Causal-Kinematics & Missing-Anchor Temporal Inference Modality",
+      "category": "memory",
+      "function": "Cross-check destination photo timestamps against upstream schedule kinematics (departure time + transit duration + timezone shift) so a mid-queue first photo is never mistaken for true arrival.",
+      "seed_terms": [
+        "kinematics",
+        "wait",
+        "queue",
+        "arrival",
+        "departure",
+        "boarding",
+        "flight",
+        "timezone",
+        "elapsed",
+        "days"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Causal-Kinematics & Missing-Anchor Temporal Inference Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Episodic Burst-Closure & Geo-Administrative Hierarchy Modality",
+      "category": "memory",
+      "function": "Enforce <=30s sandwiched burst-sibling continuity so omitted caption verbs do not fracture single-episode bursts, and extract full multi-level geo-administrative hierarchies separate from transits and overflights.",
+      "seed_terms": [
+        "sandwiched",
+        "closure",
+        "continuity",
+        "arrondissement",
+        "hierarchy",
+        "commune",
+        "overflight",
+        "transit",
+        "layover"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Episodic Burst-Closure & Geo-Administrative Hierarchy Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-memory-recall@1.0.0"
+      }
+    }
+  ],
+  "pack_sha256": "99e04dbb6677d478267182cfceff7c5e09ae0fc8b2658bdbbf076ee6cf8118f5"
+}

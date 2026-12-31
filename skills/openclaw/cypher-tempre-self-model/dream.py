@@ -443,6 +443,11 @@ class Dream:
                 report["autobiography"] = {"resealed": ab["index"]}
         except Exception as exc:
             report["autobiography"] = {"error": str(exc)[:80]}
+        # v3.39.0: materialize unlabeled entity directory & chronological episode spine (E23/E27)
+        try:
+            report["memory_consolidation"] = self.consolidate_memory()
+        except Exception as exc:
+            report["memory_consolidation"] = {"error": str(exc)[:80]}
         dg = self.tel.digest()                # ONE call: digest() seals on first invocation,
         report["digest"] = {k: dg.get(k) for k in ("sealed", "ring_index", "to")}
         report["duration_s"] = round(time.time() - t0, 2)
@@ -465,6 +470,90 @@ class Dream:
             report["ring"] = ring["index"]
             report["ring_hash"] = ring["ring_hash"]
         return {"ran": True, **report}
+
+    def consolidate_memory(self):
+        """Materialize unlabeled entity_directory.json & episode_timeline.txt in chain/hippocampus/
+        purely from the agent's own verified rings (v3.39.0 E23 + E27)."""
+        import re as _re
+        rings = self.tc.load()
+        hip_dir = self.tc.dir / "hippocampus"
+        hip_dir.mkdir(parents=True, exist_ok=True)
+        ent_stats = {}
+        day_locs = {}
+        day_summaries = {}
+        for r in rings:
+            if r.get("index", 0) == 0:
+                continue
+            pl = r.get("payload") or {}
+            ts = str(pl.get("timestamp") or r.get("timestamp") or "")
+            day = ts[:10] if len(ts) >= 10 and ts[4:5] == "-" else ""
+            loc = str(pl.get("location_name") or pl.get("location") or pl.get("city") or "").strip()
+            summ = str(pl.get("summary") or pl.get("short_text") or pl.get("short_caption") or pl.get("text") or "").strip()
+            if day and loc:
+                day_locs.setdefault(day, []).append(loc)
+            if day and summ and day not in day_summaries:
+                day_summaries[day] = summ[:140]
+            ents = []
+            if isinstance(pl.get("entities"), list):
+                ents.extend(str(e).strip() for e in pl["entities"] if str(e).strip())
+            lab_ents = (pl.get("labels") or {}).get("entities") or []
+            ents.extend(str(e).strip() for e in lab_ents if str(e).strip())
+            attr_cues = _re.findall(
+                r"\b(cat|kitten|dog|puppy|hotel|restaurant|conference|flight|train|airport|hospital|dentist|vet|repo|service|api)\b",
+                summ.lower(),
+            )
+            for e in dict.fromkeys(ents):
+                if len(e) < 2 or len(e) > 64:
+                    continue
+                st = ent_stats.setdefault(e, {"count": 0, "first_date": day, "last_date": day, "attributes": {}, "sample_rings": []})
+                st["count"] += 1
+                if day:
+                    if not st["first_date"] or day < st["first_date"]:
+                        st["first_date"] = day
+                    if not st["last_date"] or day > st["last_date"]:
+                        st["last_date"] = day
+                for a in set(attr_cues):
+                    st["attributes"][a] = st["attributes"].get(a, 0) + 1
+                if len(st["sample_rings"]) < 5:
+                    st["sample_rings"].append(r.get("index"))
+
+        top_ents = sorted(ent_stats.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:250]
+        ent_dir_obj = {
+            "version": 1,
+            "ring_count": max(0, len(rings) - 1),
+            "entities": [
+                {
+                    "name": k,
+                    "count": v["count"],
+                    "first_date": v["first_date"],
+                    "last_date": v["last_date"],
+                    "top_attributes": [a for a, _ in sorted(v["attributes"].items(), key=lambda x: -x[1])[:5]],
+                    "sample_rings": v["sample_rings"],
+                }
+                for k, v in top_ents
+            ],
+        }
+        ent_path = hip_dir / "entity_directory.json"
+        ent_tmp = ent_path.with_suffix(".json.tmp")
+        ent_tmp.write_text(json.dumps(ent_dir_obj, indent=2, ensure_ascii=False), encoding="utf-8")
+        ent_tmp.replace(ent_path)
+
+        timeline_lines = []
+        for day in sorted(set(day_locs.keys()) | set(day_summaries.keys())):
+            locs = list(dict.fromkeys(day_locs.get(day, [])))[:3]
+            loc_str = " | ".join(l[:60] for l in locs)
+            sm = day_summaries.get(day, "")
+            timeline_lines.append(f"{day} | {loc_str} | {sm}".strip(" |"))
+        tl_path = hip_dir / "episode_timeline.txt"
+        tl_tmp = tl_path.with_suffix(".txt.tmp")
+        tl_tmp.write_text("\n".join(timeline_lines) + ("\n" if timeline_lines else ""), encoding="utf-8")
+        tl_tmp.replace(tl_path)
+        return {
+            "entities_indexed": len(ent_dir_obj["entities"]),
+            "timeline_days": len(timeline_lines),
+            "entity_directory": str(ent_path),
+            "episode_timeline": str(tl_path),
+        }
 
 
 # --------------------------------------------------------------------------- #
@@ -515,10 +604,19 @@ def cmd_run(args):
     if "error" not in eco:
         print(f"economics  : replay {eco.get('accepts', 0)} accept(s) / {eco.get('rejects', 0)} reject(s), "
               f"~{eco.get('tokens_saved_total', 0)} tokens saved")
+    mc = r.get("memory_consolidation") or {}
+    if mc and not mc.get("error"):
+        print(f"memory     : {mc.get('entities_indexed', 0)} entities, {mc.get('timeline_days', 0)} timeline day(s)")
     dg = r["digest"]
     print(f"digest     : {'ring ' + str(dg['ring_index']) if dg.get('sealed') else 'nothing new'}")
     if r.get("ring") is not None:
         print(f"dream ring : Ring {r['ring']}  {r['ring_hash'][:16]}..   ({r['duration_s']}s)")
+
+
+def cmd_consolidate(args):
+    res = Dream(args.root, args.registry_root).consolidate_memory()
+    print(f"consolidated: {res['entities_indexed']} entities -> {res['entity_directory']}")
+    print(f"              {res['timeline_days']} timeline day(s) -> {res['episode_timeline']}")
 
 
 def cmd_status(args):
@@ -550,6 +648,8 @@ def build_parser():
     pr.add_argument("--no-train", action="store_true", help="mine + account only; skip learner training")
     pr.add_argument("--no-seal", action="store_true", help="report without sealing (rehearsal)")
     pr.set_defaults(func=cmd_run)
+    pc = sub.add_parser("consolidate", parents=[common], help="materialize unlabeled entity directory and episode timeline")
+    pc.set_defaults(func=cmd_consolidate)
     ps = sub.add_parser("status", parents=[common], help="last dream ring and learner outcomes")
     ps.set_defaults(func=cmd_status)
     return p

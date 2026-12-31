@@ -162,19 +162,107 @@ def _block_text(ring):
     return " ".join(out)
 
 
+def _sanitize_for_index(text):
+    """Sanitize repetition-loop OCR/VLM spam before term indexing (v3.39.0 E32)."""
+    try:
+        import modality_ops
+        return modality_ops.sanitize_ring_text(text)
+    except Exception:
+        return str(text or ""), False
+
+
+def _parse_iso_epoch(ts_str):
+    s = str(ts_str or "").strip()
+    if not s:
+        return "", 0
+    m = re.search(r"(\d{4})[-/](\d{2})[-/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?", s)
+    if not m:
+        return "", 0
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    hh = int(m.group(4) or 0)
+    mm = int(m.group(5) or 0)
+    ss = int(m.group(6) or 0)
+    date_ymd = f"{y:04d}-{mo:02d}-{d:02d}"
+    try:
+        from datetime import datetime, timezone
+        ep = int(datetime(y, mo, d, hh, mm, ss, tzinfo=timezone.utc).timestamp())
+    except Exception:
+        ep = 0
+    return date_ymd, ep
+
+
+def _extract_ring_meta(ring):
+    """Extract structured geo-temporal, supersession, sensor-envelope, and degeneration metadata (v3.39.0)."""
+    idx = int(ring.get("index", 0))
+    pl = ring.get("payload") or {}
+    raw_txt = _block_text(ring)
+    _, degen = _sanitize_for_index(raw_txt)
+    if not degen and pl.get("ocr_text"):
+        _, degen = _sanitize_for_index(str(pl.get("ocr_text") or ""))
+    ts = str(pl.get("timestamp") or ring.get("timestamp") or "")
+    date_ymd, epoch = _parse_iso_epoch(ts)
+    if not date_ymd and pl.get("date"):
+        date_ymd, epoch = _parse_iso_epoch(str(pl.get("date")))
+    item_id = str(pl.get("item_id") or pl.get("id") or f"ring_{idx}")
+    modality = str(pl.get("modality") or ring.get("ring_type") or "")
+    location = str(pl.get("location_name") or pl.get("location") or pl.get("city") or "")
+    state_tag = str(pl.get("state_tag") or "")
+    if not state_tag:
+        try:
+            import modality_ops
+            state_tag = modality_ops.chronological_supersession_sense(raw_txt)["state_tag"]
+        except Exception:
+            state_tag = "NEUTRAL"
+    sensor = {}
+    if isinstance(pl.get("sensor_meta"), dict):
+        sensor.update(pl["sensor_meta"])
+    for k in ("duration", "duration_formatted", "file_size", "bitrate_mbps", "width", "height",
+              "rotation", "codec", "device", "num_frames_analyzed", "camera_settings"):
+        if k in pl and pl[k] not in (None, "", {}):
+            sensor[k] = pl[k]
+    ents = []
+    if isinstance(pl.get("entities"), list):
+        ents = [str(e) for e in pl["entities"][:32] if str(e).strip()]
+    elif isinstance((pl.get("labels") or {}).get("entities"), list):
+        ents = [str(e) for e in pl["labels"]["entities"][:32] if str(e).strip()]
+    return (
+        idx,
+        item_id,
+        modality,
+        ts[:32],
+        date_ymd,
+        epoch,
+        location[:320],
+        state_tag,
+        1 if degen else 0,
+        1 if sensor else 0,
+        json.dumps(sensor, ensure_ascii=False) if sensor else "",
+        json.dumps(ents, ensure_ascii=False) if ents else "",
+    )
+
+
 def _ring_terms(ring):
     """The terms that index a ring: its sealed label keywords+entities if present,
-    else freshly extracted from its content. Always lowercased."""
+    else freshly extracted from its sanitized content (v3.39.0 E32). Always lowercased."""
     lab = ring.get("payload", {}).get("labels") or {}
     kws = lab.get("keywords") or []
     ents = lab.get("entities") or []
     quants = lab.get("quantities") or []
     if kws or ents or quants:
-        terms = {str(t).lower() for t in kws} | {str(t).lower() for t in ents}
+        terms = set()
+        for t in kws:
+            tl = str(t).lower()
+            terms.add(tl)
+            terms |= set(_toks(tl))
+        for t in ents:
+            tl = str(t).lower()
+            terms.add(tl)
+            terms |= set(_toks(tl))
         for q in quants:                       # '5 mile' -> '5', 'mile' (both searchable)
             terms |= set(str(q).lower().split())
     else:
-        terms = set(_toks(_block_text(ring)))
+        clean_txt, _ = _sanitize_for_index(_block_text(ring))
+        terms = set(_toks(clean_txt))
     # v3.15: index BOTH the verbatim term and its folded canon — verbatim-perfect
     # recall is preserved; folding only widens the net.
     return terms | {fold(t) for t in terms}
@@ -206,6 +294,22 @@ CREATE TABLE IF NOT EXISTS embeddings (
     dim INTEGER NOT NULL,
     vec BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ring_meta (
+    ring_idx INTEGER PRIMARY KEY,
+    item_id TEXT,
+    modality TEXT,
+    ts TEXT,
+    date_ymd TEXT,
+    epoch INTEGER,
+    location TEXT,
+    state_tag TEXT,
+    degenerated INTEGER DEFAULT 0,
+    has_sensor INTEGER DEFAULT 0,
+    sensor_json TEXT,
+    entities_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ring_meta_date ON ring_meta(date_ymd);
+CREATE INDEX IF NOT EXISTS idx_ring_meta_state ON ring_meta(state_tag);
 """
 
 
@@ -346,12 +450,14 @@ class Hippocampus:
             self._end_offset = f.tell()
 
     def _extract_ring_rows(self, off, ring, offsets_rows, postings_rows, df_counts,
-                           lsh_rows, emb_rows, seen_lsh_buckets=None):
+                           lsh_rows, emb_rows, seen_lsh_buckets=None, meta_rows=None):
         idx = ring.get("index")
         if idx is None or idx == 0:        # genesis is identity, not a recall target
             return
         idx = int(idx)
         offsets_rows.append((idx, off, ring.get("ring_hash"), ring.get("ring_type")))
+        if meta_rows is not None:
+            meta_rows.append(_extract_ring_meta(ring))
         for t in _ring_terms(ring):
             postings_rows.append((t, idx))
             df_counts[t] += 1
@@ -493,7 +599,7 @@ class Hippocampus:
         self._postings, self._offsets, self._lsh = None, None, None
         self._meta = {
             "backend": "sqlite",
-            "schema": 2,
+            "schema": 3,
             "lsh_seed": self.LSH_SEED,
             "lsh_bits": self.LSH_BITS,
             "embedding_fingerprint": (embmod.fingerprint_of(self.embedder)
@@ -505,14 +611,15 @@ class Hippocampus:
         self._planes = None                  # new bank, possibly new dim -> regrow planes
         self._end_offset = 0
 
-        offsets_rows, postings_rows, lsh_rows, emb_rows = [], [], [], []
+        offsets_rows, postings_rows, lsh_rows, emb_rows, meta_rows = [], [], [], [], []
         df_counts = Counter()
         seen_lsh_buckets = set()
         count = 0
         if self.tc.rings_path.exists():
             for off, ring in self._scan(0):
                 self._extract_ring_rows(off, ring, offsets_rows, postings_rows,
-                                        df_counts, lsh_rows, emb_rows, seen_lsh_buckets)
+                                        df_counts, lsh_rows, emb_rows, seen_lsh_buckets,
+                                        meta_rows=meta_rows)
                 count += 1
 
         for attempt in range(2):
@@ -525,6 +632,7 @@ class Hippocampus:
                     conn.execute("DELETE FROM term_df")
                     conn.execute("DELETE FROM lsh")
                     conn.execute("DELETE FROM embeddings")
+                    conn.execute("DELETE FROM ring_meta")
                     if offsets_rows:
                         conn.executemany(
                             "INSERT OR REPLACE INTO offsets (ring_idx, byte_offset, ring_hash, ring_type) VALUES (?, ?, ?, ?)",
@@ -549,6 +657,13 @@ class Hippocampus:
                         conn.executemany(
                             "INSERT OR REPLACE INTO embeddings (ring_idx, dim, vec) VALUES (?, ?, ?)",
                             emb_rows,
+                        )
+                    if meta_rows:
+                        conn.executemany(
+                            "INSERT OR REPLACE INTO ring_meta "
+                            "(ring_idx, item_id, modality, ts, date_ymd, epoch, location, state_tag, degenerated, has_sensor, sensor_json, entities_json) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            meta_rows,
                         )
                 break
             except sqlite3.DatabaseError:
@@ -588,7 +703,7 @@ class Hippocampus:
             return self._update_json()
         import sqlite3
         self._load_meta()
-        if not self._meta or not self.db_path.exists():
+        if not self._meta or not self.db_path.exists() or int(self._meta.get("schema", 0)) < 3:
             return self.build()
         indexed_bytes = int(self._meta.get("indexed_bytes", 0))
         if not self.tc.rings_path.exists():
@@ -602,12 +717,12 @@ class Hippocampus:
             return self.build()
 
         self._end_offset = indexed_bytes
-        offsets_rows, postings_rows, lsh_rows, emb_rows = [], [], [], []
+        offsets_rows, postings_rows, lsh_rows, emb_rows, meta_rows = [], [], [], [], []
         df_counts = Counter()
         added = 0
         for off, ring in self._scan(indexed_bytes):
             self._extract_ring_rows(off, ring, offsets_rows, postings_rows,
-                                    df_counts, lsh_rows, emb_rows)
+                                    df_counts, lsh_rows, emb_rows, meta_rows=meta_rows)
             added += 1
         if not added:
             if self.stale():
@@ -616,7 +731,7 @@ class Hippocampus:
 
         conn = None
         try:
-            conn = self._connect(write=True)
+            conn = self._connect(write=True, init_schema=True)
             with conn:
                 if offsets_rows:
                     conn.executemany(
@@ -644,6 +759,13 @@ class Hippocampus:
                         "INSERT OR REPLACE INTO embeddings (ring_idx, dim, vec) VALUES (?, ?, ?)",
                         emb_rows,
                     )
+                if meta_rows:
+                    conn.executemany(
+                        "INSERT OR REPLACE INTO ring_meta "
+                        "(ring_idx, item_id, modality, ts, date_ymd, epoch, location, state_tag, degenerated, has_sensor, sensor_json, entities_json) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        meta_rows,
+                    )
             if df_counts or "terms" not in self._meta:
                 terms_count = conn.execute("SELECT COUNT(*) FROM term_df").fetchone()[0]
             else:
@@ -667,7 +789,7 @@ class Hippocampus:
         head = self.tc._tail_ring()
         self._meta.update({
             "backend": "sqlite",
-            "schema": 2,
+            "schema": 3,
             "indexed_bytes": self._end_offset,
             "indexed_count": self._meta.get("indexed_count", 0) + added,
             "head_hash": head.get("ring_hash") if head else None,
@@ -851,6 +973,204 @@ class Hippocampus:
         return self.fetch(self.search(query_text, context, query_embedding, limit,
                                       query_fingerprint=query_fingerprint))
 
+    def similar_to(self, anchor_indices, limit=30, mode="max"):
+        """E28: Zero-API Ring-to-Ring semantic neighborhood expansion over local SQLite embeddings."""
+        self.ensure_current()
+        anchors = [int(a) for a in (anchor_indices or [])]
+        if not anchors or not self._use_sqlite():
+            return []
+        embs = self.get_embeddings()
+        anc_vecs = []
+        for a in anchors:
+            v = embs.get(a)
+            if v is not None and len(v) > 0:
+                n = math.sqrt(sum(x * x for x in v))
+                if n > 0:
+                    anc_vecs.append([x / n for x in v])
+        if not anc_vecs:
+            return []
+        dim = len(anc_vecs[0])
+        if mode == "centroid" and len(anc_vecs) > 1:
+            c = [sum(v[j] for v in anc_vecs) / len(anc_vecs) for j in range(dim)]
+            cn = math.sqrt(sum(x * x for x in c))
+            if cn > 0:
+                anc_vecs = [[x / cn for x in c]]
+        scored = []
+        for ridx, vec in embs.items():
+            if len(vec) != dim:
+                continue
+            vn = math.sqrt(sum(x * x for x in vec))
+            if vn <= 0:
+                continue
+            best = max(sum(vec[j] * av[j] for j in range(dim)) / vn for av in anc_vecs)
+            scored.append((ridx, round(best, 5)))
+        scored.sort(key=lambda x: (-x[1], x[0]))
+        return scored[:limit]
+
+    def facet_locations(self, filter_text="", start="", end=""):
+        """E25 + E34: Hierarchical country-first + admin-chain geo-temporal facet aggregation."""
+        self.ensure_current()
+        if not self._use_sqlite():
+            return {"countries": {}, "total_rings": 0}
+        sql = "SELECT ring_idx, date_ymd, location FROM ring_meta WHERE location != ''"
+        params = []
+        if start:
+            sql += " AND date_ymd >= ?"
+            params.append(start)
+        if end:
+            sql += " AND date_ymd <= ?"
+            params.append(end)
+        if filter_text:
+            sql += " AND LOWER(location) LIKE ?"
+            params.append(f"%{filter_text.lower()}%")
+        sql += " ORDER BY date_ymd, ring_idx"
+        countries = {}
+        total = 0
+        conn = self._connect(write=False)
+        try:
+            for ridx, d, loc in conn.execute(sql, params):
+                total += 1
+                parts = [p.strip() for p in loc.split(",") if p.strip()]
+                ctry = parts[-1] if parts else loc
+                entry = countries.setdefault(ctry, {"count": 0, "dates": set(), "places": Counter(), "sample_rings": []})
+                entry["count"] += 1
+                if d:
+                    entry["dates"].add(d)
+                if len(parts) >= 2:
+                    for mid in parts[max(0, len(parts) - 4):-1]:
+                        if not re.match(r"^\d[\d -]{2,9}$", mid):
+                            entry["places"][mid] += 1
+                if len(entry["sample_rings"]) < 5:
+                    entry["sample_rings"].append(ridx)
+        finally:
+            conn.close()
+        out = {}
+        for ctry, info in sorted(countries.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+            ds = sorted(info["dates"])
+            out[ctry] = {
+                "count": info["count"],
+                "first_date": ds[0] if ds else "",
+                "last_date": ds[-1] if ds else "",
+                "distinct_days": len(ds),
+                "top_places": [p for p, _ in info["places"].most_common(12)],
+                "sample_rings": info["sample_rings"],
+            }
+        return {"countries": out, "total_rings": total}
+
+    def sweep_range(self, start="", end="", modality=None, location_contains=""):
+        """E29: Lossless date-window sweep (no silent top-k cap) with degeneration, sensor, and state tags."""
+        self.ensure_current()
+        if not self._use_sqlite():
+            return []
+        sql = (
+            "SELECT ring_idx, item_id, modality, ts, date_ymd, epoch, location, state_tag, degenerated, has_sensor "
+            "FROM ring_meta WHERE 1=1"
+        )
+        params = []
+        if start:
+            sql += " AND date_ymd >= ?"
+            params.append(start)
+        if end:
+            sql += " AND date_ymd <= ?"
+            params.append(end)
+        if modality:
+            sql += " AND modality = ?"
+            params.append(modality)
+        if location_contains:
+            sql += " AND LOWER(location) LIKE ?"
+            params.append(f"%{location_contains.lower()}%")
+        sql += " ORDER BY epoch, ring_idx"
+        conn = self._connect(write=False)
+        rows = []
+        try:
+            for r in conn.execute(sql, params):
+                rows.append({
+                    "ring_idx": r[0], "item_id": r[1], "modality": r[2], "ts": r[3],
+                    "date": r[4], "epoch": r[5], "location": r[6], "state_tag": r[7],
+                    "degenerated": bool(r[8]), "has_sensor": bool(r[9]),
+                })
+        finally:
+            conn.close()
+        return rows
+
+    def field_grep(self, pattern, fields=None, start="", end="", limit=200):
+        """E29: Regex search strictly scoped to specified payload fields (excluding location_name noise by default)."""
+        self.ensure_current()
+        rx = re.compile(pattern, re.I)
+        target_fields = list(fields or ("summary", "text", "short_text", "caption", "short_caption", "ocr_text", "detail", "tags"))
+        swept = self.sweep_range(start=start, end=end) if (start or end) else None
+        if swept is not None:
+            rings = self.fetch([r["ring_idx"] for r in swept])
+        else:
+            rings = [r for r in self.tc.load() if r.get("index", 0) > 0]
+        hits_out = []
+        for r in rings:
+            pl = r.get("payload") or {}
+            blob = "\n".join(str(pl.get(f, "")) for f in target_fields if pl.get(f))
+            if rx.search(blob):
+                hits_out.append({
+                    "ring_idx": r.get("index"),
+                    "item_id": pl.get("item_id") or pl.get("id") or f"ring_{r.get('index')}",
+                    "ts": pl.get("timestamp") or r.get("timestamp") or "",
+                    "snippet": blob.replace("\n", " ")[:180],
+                })
+                if len(hits_out) >= limit:
+                    break
+        return hits_out
+
+    def burst_siblings(self, anchor_indices, window_sec=120):
+        """E29 + E34: Return all rings within +/- window_sec of anchor rings, flagging <=30s tight burst clusters."""
+        self.ensure_current()
+        if not anchor_indices or not self._use_sqlite():
+            return []
+        anchors = sorted({int(a) for a in anchor_indices})
+        conn = self._connect(write=False)
+        found = {}
+        try:
+            ph = ",".join("?" for _ in anchors)
+            anc_eps = [r[0] for r in conn.execute(f"SELECT epoch FROM ring_meta WHERE ring_idx IN ({ph}) AND epoch > 0", anchors)]
+            for ep in anc_eps:
+                for r in conn.execute(
+                    "SELECT ring_idx, item_id, modality, ts, epoch, location, degenerated "
+                    "FROM ring_meta WHERE epoch BETWEEN ? AND ? ORDER BY epoch, ring_idx",
+                    (ep - int(window_sec), ep + int(window_sec)),
+                ):
+                    delta = abs(r[4] - ep)
+                    prev = found.get(r[0])
+                    if prev is None or delta < prev["delta_sec"]:
+                        found[r[0]] = {
+                            "ring_idx": r[0], "item_id": r[1], "modality": r[2], "ts": r[3],
+                            "epoch": r[4], "location": r[5], "degenerated": bool(r[6]),
+                            "is_anchor": r[0] in anchors, "delta_sec": delta,
+                            "tight_30s_burst": delta <= 30,
+                        }
+        finally:
+            conn.close()
+        return sorted(found.values(), key=lambda x: (x["epoch"], x["ring_idx"]))
+
+    def supersession_lineage(self, query_text, limit=30):
+        """E18: Return chronological supersession state transitions (CONFIRMED / AMENDED / CANCELLED) for matching rings."""
+        self.ensure_current()
+        cand_ids = self.search(query_text, limit=max(limit * 3, 60))
+        if not cand_ids or not self._use_sqlite():
+            return []
+        conn = self._connect(write=False)
+        rows = []
+        try:
+            ph = ",".join("?" for _ in cand_ids)
+            for r in conn.execute(
+                f"SELECT ring_idx, item_id, modality, ts, epoch, state_tag, degenerated "
+                f"FROM ring_meta WHERE ring_idx IN ({ph}) ORDER BY epoch, ring_idx",
+                cand_ids,
+            ):
+                rows.append({
+                    "ring_idx": r[0], "item_id": r[1], "modality": r[2], "ts": r[3],
+                    "epoch": r[4], "state_tag": r[5], "degenerated": bool(r[6]),
+                })
+        finally:
+            conn.close()
+        return rows[:limit]
+
     def status(self):
         self._load_meta()
         head = self.tc._tail_ring()
@@ -903,6 +1223,67 @@ def cmd_search(args):
     print("  " + ", ".join(f"#{i}" for i in ids[:40]) + (" …" if len(ids) > 40 else ""))
 
 
+def cmd_similar(args):
+    h = Hippocampus(args.root)
+    res = h.similar_to(args.anchors, limit=args.limit, mode=args.mode)
+    print(f"{len(res)} similar ring(s) (zero-API local cosine, mode={args.mode}):")
+    for ridx, sc in res:
+        print(f"  #{ridx:<6d}  sim={sc:.4f}")
+
+
+def cmd_facets(args):
+    h = Hippocampus(args.root)
+    res = h.facet_locations(filter_text=args.filter or "", start=args.start or "", end=args.end or "")
+    print(f"geo-temporal facets ({res['total_rings']} located ring(s), {len(res['countries'])} top region/country groups):")
+    for ctry, info in res["countries"].items():
+        places = ", ".join(info["top_places"][:8])
+        print(f"  {ctry} ({info['count']} rings, {info['first_date']}..{info['last_date']}): {places}")
+
+
+def cmd_sweep(args):
+    h = Hippocampus(args.root)
+    rows = h.sweep_range(start=args.start or "", end=args.end or "",
+                         modality=args.modality, location_contains=args.location or "")
+    print(f"lossless sweep ({len(rows)} ring(s)):")
+    for r in rows:
+        flags = []
+        if r["state_tag"] and r["state_tag"] != "NEUTRAL":
+            flags.append(r["state_tag"])
+        if r["degenerated"]:
+            flags.append("DEGENERATED")
+        if r["has_sensor"]:
+            flags.append("SENSOR")
+        ftag = f" [{' '.join(flags)}]" if flags else ""
+        print(f"  #{r['ring_idx']:<6d} | {r['item_id']} | {r['modality']:6s} | {r['ts'][:19]}{ftag} | {r['location'][:55]}")
+
+
+def cmd_field_grep(args):
+    h = Hippocampus(args.root)
+    flds = [x.strip() for x in args.fields.split(",") if x.strip()] if args.fields else None
+    rows = h.field_grep(args.pattern, fields=flds, start=args.start or "", end=args.end or "", limit=args.limit)
+    print(f"field-grep ({len(rows)} match(es)):")
+    for r in rows:
+        print(f"  #{r['ring_idx']:<6d} | {r['item_id']} | {str(r['ts'])[:19]} | {r['snippet']}")
+
+
+def cmd_burst(args):
+    h = Hippocampus(args.root)
+    rows = h.burst_siblings(args.anchors, window_sec=args.window)
+    print(f"burst siblings (+/-{args.window}s -> {len(rows)} ring(s)):")
+    for r in rows:
+        mark = "*" if r["is_anchor"] else ("~" if r["tight_30s_burst"] else " ")
+        print(f"  {mark} #{r['ring_idx']:<6d} | {r['item_id']} | {r['ts'][:19]} (dt={r['delta_sec']}s) | {r['location'][:50]}")
+
+
+def cmd_lineage(args):
+    h = Hippocampus(args.root)
+    rows = h.supersession_lineage(args.query, limit=args.limit)
+    print(f"supersession lineage ({len(rows)} ring(s), chronological):")
+    for r in rows:
+        deg = " [DEGENERATED]" if r["degenerated"] else ""
+        print(f"  #{r['ring_idx']:<6d} | {r['item_id']} | {r['ts'][:19]} | {r['state_tag']}{deg}")
+
+
 def cmd_status(args):
     st = Hippocampus(args.root).status()
     print(f"indexed_count: {st['indexed_count']}   indexed_head: {st['indexed_head']}   "
@@ -931,6 +1312,37 @@ def build_parser():
     ps.add_argument("--context", default=None)
     ps.add_argument("--limit", type=int, default=300)
     ps.set_defaults(func=cmd_search)
+    psim = sub.add_parser("similar", parents=[common], help="zero-API local cosine expansion from anchor ring indices")
+    psim.add_argument("anchors", type=int, nargs="+")
+    psim.add_argument("--limit", type=int, default=30)
+    psim.add_argument("--mode", choices=("max", "centroid"), default="max")
+    psim.set_defaults(func=cmd_similar)
+    pfac = sub.add_parser("facets", parents=[common], help="hierarchical geo-temporal location facets")
+    pfac.add_argument("--filter", default="")
+    pfac.add_argument("--start", default="")
+    pfac.add_argument("--end", default="")
+    pfac.set_defaults(func=cmd_facets)
+    psw = sub.add_parser("sweep", parents=[common], help="lossless date-window sweep with state/sensor/degeneration badges")
+    psw.add_argument("--start", default="")
+    psw.add_argument("--end", default="")
+    psw.add_argument("--modality", default=None)
+    psw.add_argument("--location", default="")
+    psw.set_defaults(func=cmd_sweep)
+    pfg = sub.add_parser("field-grep", parents=[common], help="regex search scoped strictly to chosen payload fields")
+    pfg.add_argument("pattern")
+    pfg.add_argument("--fields", default="")
+    pfg.add_argument("--start", default="")
+    pfg.add_argument("--end", default="")
+    pfg.add_argument("--limit", type=int, default=200)
+    pfg.set_defaults(func=cmd_field_grep)
+    pbu = sub.add_parser("burst", parents=[common], help="find +/- window_sec burst siblings around anchor ring indices")
+    pbu.add_argument("anchors", type=int, nargs="+")
+    pbu.add_argument("--window", type=int, default=120)
+    pbu.set_defaults(func=cmd_burst)
+    plin = sub.add_parser("lineage", parents=[common], help="chronological supersession state lineage for a query")
+    plin.add_argument("query")
+    plin.add_argument("--limit", type=int, default=30)
+    plin.set_defaults(func=cmd_lineage)
     pst = sub.add_parser("status", parents=[common], help="index health: indexed height vs chain head, staleness, sizes")
     pst.set_defaults(func=cmd_status)
     return p

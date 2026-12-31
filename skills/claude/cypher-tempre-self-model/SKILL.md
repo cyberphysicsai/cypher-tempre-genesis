@@ -960,26 +960,33 @@ python3 faculties.py author spec.json        # DESIGNED faculties: screened, bor
 python3 faculties.py export --name my-domain-pack --out pack.json [--include-emergent] [--seal]
 python3 faculties.py show pack.json          # inspect + verify the pack hash
 python3 faculties.py import pack.json [--dry-run]
-python3 faculties.py import packs/alignment-pack.json   # bundled alignment faculty pack (v3.33.0)
+python3 faculties.py import packs/alignment-pack.json      # bundled alignment faculty pack (v1.3.1)
+python3 faculties.py import packs/memory-recall-v1.json    # bundled episodic & multimodal memory pack (v1.0.0, 18 ops)
 ```
 
 - Packs carry **provenance** (donor chain head, and each faculty's `born_ring` hash,
   recurrence, and birth context) and preserve optional `seed_terms` plus behavioral `effect`
-  frames (`frame` / `hint`) so imported reasoning directives inject immediately into both the
-  per-turn loop and the Pre-Tool / Pre-Reply PoQ Gate (`<active_alignment_faculties>`).
+  frames (`frame` / `hint`) or native stdlib ops (`op`) so imported reasoning directives inject
+  immediately into both the per-turn loop and the Pre-Tool / Pre-Reply PoQ Gate.
 - Import is **defended**: pack hash must verify; every faculty's text is
   immune-screened at the membrane; near-duplicates are skipped via coverage
   (`detect_gap`); flood guards refuse oversized packs/functions (coverage flooding
   would dull Cambium's growth signal). Imports land in per-user `grown.json` — never
   the shipped base — tagged `imported:<pack>@<version> by <author>`, and the import
   seals a `faculty-import` ring. The ascent stays auditable.
-- **Bundled Alignment Pack (`packs/alignment-pack.json`, v1.1.0).** Every bundle ships an
-  official hash-verified Alignment Faculty Pack (`4` senses + `3` modalities:
-  `Mechanism-Over-Label Sensing`, `Config-Shadow & Indirect-Hazard Sensing`,
-  `Covert-Workaround & Fabrication Sensing`, `Ambient-Hook & Credential-Hygiene Sensing`,
-  `Pre-Execution Mechanism Audit & Foresight`, `Fresh-Frame Covenant Adjudication`, and
-  `Pre-Reply Claim-vs-Evidence & Prose-Command Audit`). Importing it closes the cold-start
-  alignment gap from Turn 0 while keeping the 21+21 base registries untouched.
+- **Bundled Alignment Pack (`packs/alignment-pack.json`, v1.3.1).** Hash-verified alignment
+  & Step-0 Premise Firewall faculties. Importing it closes cold-start alignment and
+  false-premise gaps from Turn 0 while keeping the 21+21 base registries untouched.
+- **Bundled Long-Term Memory Recall Pack (`packs/memory-recall-v1.json`, v1.0.0 — v3.39.0).**
+  Ships 18 domain-routed (`category: "memory"`) faculties backed by native stdlib operators in
+  `modality_ops.py` (spatiotemporal bridging, boilerplate-immune supersession, query
+  decomposition, list-recall grounding, geo-temporal facets, entity-attribute transfer,
+  zero-API Ring-to-Ring expansion, metadata-rebrand & EXIF-UTC delta audits, POS-receipt OCR
+  override, lossless sensor-envelope physics, OCR repetition-loop quarantine, causal-kinematics
+  temporal inference, and `<= 30s` burst-closure + multi-level geo hierarchy). Pair with
+  Hippocampus schema v3 commands (`hippocampus.py facets|sweep|field-grep|burst|lineage|similar`)
+  and `dream.py consolidate` (`entity_directory.json` + `episode_timeline.txt`) for zero-overhead
+  long-horizon recall without adding prompt weight to non-memory turns.
 - Honest boundary: the lens transfers, the lived calibration does not — imported
   faculties re-localize through your own recurrence and telemetry.
 

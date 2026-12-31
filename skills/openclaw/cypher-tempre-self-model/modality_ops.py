@@ -1235,6 +1235,688 @@ def _timeline(text):
 
 
 # --------------------------------------------------------------------------- #
+# v3.39.0 Long-Term Episodic & Multimodal Memory Suite (pure stdlib, < 1 ms)
+# --------------------------------------------------------------------------- #
+_MEM_ISO_DATE_RE = re.compile(r"\b((?:19|20)\d{2}[-/]\d{1,2}[-/]\d{1,2})\b")
+_MEM_YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+_MEM_MONTH_RE = re.compile(
+    r"\b(january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s*(\d{1,2})?(?:st|nd|rd|th)?(?:,?\s*((?:19|20)\d{2}))?\b",
+    re.I,
+)
+_MEM_SEASON_RE = re.compile(r"\b(spring|summer|autumn|fall|winter)\s*(?:of\s+)?((?:19|20)\d{2})?\b", re.I)
+_MEM_REL_TIME_RE = re.compile(
+    r"\b(yesterday|last\s+(?:week|month|year|weekend|trip|visit|time)|"
+    r"before|after|during|while|since|until|earliest|latest|first|last|most\s+recent|"
+    r"how\s+long|between|same\s+day|next\s+day|night\s+before)\b",
+    re.I,
+)
+_MEM_GPS_RE = re.compile(r"\[\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*\]")
+_MEM_BRIDGE_RE = re.compile(
+    r"\b(order(?:ed)?|ate|eat|dish(?:es)?|meal|dinner|lunch|breakfast|drink|coffee|restaurant|cafe|hotel|"
+    r"gift|bought|purchase[ds]?|receipt|warranty|trip|visit(?:ed)?|travel(?:led|ed)?|stay(?:ed)?|"
+    r"flight|train|ticket|concert|museum|event|party|wedding|conference|wearing|held|holding|saw|seen)\b",
+    re.I,
+)
+
+
+def spatiotemporal_episode_bridge(text, context=""):
+    """Extract temporal/spatial anchors and determine cross-modal episode bridging needs."""
+    txt = str(text or "")
+    iso_dates = sorted(set(_MEM_ISO_DATE_RE.findall(txt)))[:8]
+    years = sorted(set(_MEM_YEAR_RE.findall(txt)))[:6]
+    months = [" ".join(x for x in m.groups() if x).strip() for m in _MEM_MONTH_RE.finditer(txt)][:8]
+    seasons = [" ".join(x for x in m.groups() if x).strip() for m in _MEM_SEASON_RE.finditer(txt)][:4]
+    rel_cues = sorted({m.group(0).lower() for m in _MEM_REL_TIME_RE.finditer(txt)})[:8]
+    gps = [(float(a), float(b)) for a, b in _MEM_GPS_RE.findall(txt)][:4]
+    bridge_cues = sorted({m.group(0).lower() for m in _MEM_BRIDGE_RE.finditer(txt)})[:8]
+    needs_bridge = bool(bridge_cues or (iso_dates or months or seasons) or rel_cues)
+    return {
+        "iso_dates": iso_dates,
+        "years": years,
+        "month_mentions": months,
+        "seasons": seasons,
+        "relative_time_cues": rel_cues,
+        "gps_anchors": gps,
+        "cross_modal_bridge_cues": bridge_cues,
+        "needs_spatiotemporal_bridge": needs_bridge,
+        "recommended_window_hours": 36 if any(w in ("trip", "visit", "visited", "travel", "stayed", "hotel", "conference") for w in bridge_cues) else 12,
+    }
+
+
+_MUT_POLICY_BOILERPLATE_RE = re.compile(
+    r"\b(?:cancellation\s+policy|free\s+cancellation|non[- ]refundable|to\s+cancel\s+(?:or\s+modify|your)?|"
+    r"if\s+you\s+(?:need|wish|want)\s+to\s+cancel|cancel\s+(?:up\s+to|before|for\s+free|at\s+any\s+time|within)|"
+    r"manage\s+or\s+cancel|modify\s+or\s+cancel|can\s+be\s+cancelled|may\s+be\s+cancelled|"
+    r"no[- ]show\s+or\s+cancellation|cancellation\s+fee|refund\s+policy|return\s+policy|"
+    r"click\s+here\s+to\s+(?:cancel|unsubscribe|modify))\b",
+    re.I,
+)
+_MUT_ACTIVE_CANCEL_RE = re.compile(
+    r"\b(?:(?:booking|reservation|order|flight|train|ticket|appointment|stay|trip|table|subscription|request|item)\s+"
+    r"(?:has\s+been|was|is)\s+(?:cancel(?:led|ed)|refunded|voided|revoked|declined|returned)|"
+    r"cancel(?:lation|led|ed)\s+(?:confirm(?:ed|ation)|notice|receipt|of\s+your)|"
+    r"successfully\s+cancel(?:led|ed)|we\s+have\s+cancel(?:led|ed)|you\s+have\s+cancel(?:led|ed)|"
+    r"refund\s+(?:has\s+been\s+)?(?:issued|processed|sent|completed)|"
+    r"subject:\s*[^\n]{0,60}\b(?:cancel(?:led|ed|lation)|refund(?:ed)?)\b)",
+    re.I,
+)
+_MUT_ACTIVE_UPDATE_RE = re.compile(
+    r"\b(?:(?:booking|reservation|order|flight|train|ticket|appointment|time|date|itinerary|schedule)\s+"
+    r"(?:has\s+been|was)\s+(?:reschedul(?:ed|ing)|rebooked|updated|changed|modified|moved|delayed|postponed)|"
+    r"schedule\s+change|flight\s+(?:change|delay)|new\s+(?:departure|arrival|flight|gate|room|date|time|itinerary)\b|"
+    r"subject:\s*[^\n]{0,60}\b(?:reschedul(?:ed|ing)|updated|changed|modified|schedule\s+change|delayed)\b)",
+    re.I,
+)
+_MUT_CONFIRM_RE = re.compile(
+    r"\b(confirm(?:ed|ation)?|final(?:ized)?|completed|delivered|checked\s+in|boarded|"
+    r"paid|settled|issued|approved|dispatched|receipt|invoice)\b",
+    re.I,
+)
+_MUT_QUERY_RE = re.compile(
+    r"\b(final|latest|current(?:ly)?|most\s+recent|actually|ended\s+up|still|now|"
+    r"updated|changed|rescheduled|cancelled|canceled|refunded|instead|originally|previously|"
+    r"before\s+the\s+change|after\s+the\s+change)\b",
+    re.I,
+)
+
+
+def chronological_supersession_sense(text, context=""):
+    """Boilerplate-immune detector of genuine memory updates, cancellations, and state transitions."""
+    txt = str(text or "")
+    clean_sents = [
+        s for s in re.split(r"(?<=[.!?])\s+|\n+", txt)
+        if s.strip() and not _MUT_POLICY_BOILERPLATE_RE.search(s)
+    ]
+    clean_txt = "\n".join(clean_sents)
+    cancels = sorted({m.group(0).lower()[:60] for m in _MUT_ACTIVE_CANCEL_RE.finditer(clean_txt)})[:6]
+    updates = sorted({m.group(0).lower()[:60] for m in _MUT_ACTIVE_UPDATE_RE.finditer(clean_txt)})[:6]
+    confirms = sorted({m.group(0).lower()[:40] for m in _MUT_CONFIRM_RE.finditer(clean_txt)})[:6]
+    q_mut = sorted({m.group(0).lower() for m in _MUT_QUERY_RE.finditer(txt)})[:6]
+    if cancels:
+        state_tag = "CANCELLED_OR_SUPERSEDED"
+    elif updates:
+        state_tag = "AMENDED_OR_UPDATED"
+    elif confirms:
+        state_tag = "CONFIRMED_OR_FINAL"
+    else:
+        state_tag = "NEUTRAL"
+    return {
+        "state_tag": state_tag,
+        "cancel_markers": cancels,
+        "update_markers": updates,
+        "confirm_markers": confirms,
+        "mutation_query_cues": q_mut,
+        "requires_chronological_lineage": bool(cancels or updates or q_mut),
+    }
+
+
+_MEM_PROPER_RE = re.compile(
+    r"\b([A-Z][a-zA-Z0-9'&-]+(?:\s+(?:of|the|de|la|du|van|von|St\.?)?\s*[A-Z][a-zA-Z0-9'&-]+){0,3})\b"
+)
+_MEM_REL_RE = re.compile(
+    r"\b(mom|mum|mother|dad|father|parents?|sister|brother|sibling|wife|husband|partner|"
+    r"girlfriend|boyfriend|fiancee?|friend|colleague|coworker|boss|supervisor|advisor|professor|"
+    r"doctor|dentist|landlord|roommate|flatmate|cat|dog|pet|puppy|kitten)\b",
+    re.I,
+)
+_MEM_CODE_RE = re.compile(r"\b(?:[A-Z]{2,4}[-#]?\d{3,10}|\d{3,5}-\d{4,8}|[A-Z0-9]{6,10})\b")
+_MEM_UK_US_ALIASES = {
+    "mum": ["mom", "mother"], "mom": ["mum", "mother"], "mother": ["mum", "mom"],
+    "dad": ["father"], "father": ["dad"], "flatmate": ["roommate"], "roommate": ["flatmate"],
+    "favourite": ["favorite"], "favorite": ["favourite"], "colour": ["color"], "color": ["colour"],
+    "theatre": ["theater"], "theater": ["theatre"], "centre": ["center"], "center": ["centre"],
+    "cancelled": ["canceled"], "canceled": ["cancelled"], "travelled": ["traveled"], "traveled": ["travelled"],
+    "holiday": ["vacation", "trip"], "vacation": ["holiday", "trip"], "uni": ["university", "college"],
+    "pub": ["bar", "tavern"], "takeaway": ["takeout"],
+}
+_MEM_ENTITY_STOPS = frozenset({
+    "What", "Where", "When", "Who", "Which", "How", "Why", "Did", "Does", "Do",
+    "Was", "Were", "Are", "Is", "Can", "Could", "Would", "Should", "Show", "List",
+    "Find", "Give", "Tell", "Name", "All", "The", "This", "That", "These", "Those",
+    "There", "Here", "From", "With", "About", "During", "After", "Before", "Between",
+    "January", "February", "March", "April", "May", "June", "July", "August",
+    "September", "October", "November", "December", "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday", "Sunday", "Unknown", "Evidence", "Email", "Photo",
+    "Photos", "Image", "Images", "Video", "Videos", "According",
+})
+
+
+def personal_entity_alias_sense(text, context=""):
+    """Extract personal entities, relationships, codes, and UK/US lexical alias expansions."""
+    txt = str(text or "")
+    proper = []
+    for m in _MEM_PROPER_RE.finditer(txt):
+        cand = m.group(1).strip()
+        if cand in _MEM_ENTITY_STOPS or len(cand) < 2:
+            continue
+        parts = cand.split()
+        if len(parts) == 1 and parts[0] in _MEM_ENTITY_STOPS:
+            continue
+        if parts[0] in _MEM_ENTITY_STOPS and len(parts) > 1:
+            cand = " ".join(parts[1:])
+        if cand and cand not in _MEM_ENTITY_STOPS and cand not in proper:
+            proper.append(cand)
+    rels = sorted({m.group(0).lower() for m in _MEM_REL_RE.finditer(txt)})[:8]
+    aliases = {}
+    for tok in re.findall(r"[a-z]+", txt.lower()):
+        if tok in _MEM_UK_US_ALIASES:
+            aliases[tok] = _MEM_UK_US_ALIASES[tok]
+    codes = sorted({c for c in _MEM_CODE_RE.findall(txt) if any(ch.isdigit() for ch in c) and any(ch.isalpha() for ch in c)})[:8]
+    return {
+        "proper_entities": proper[:12],
+        "relationship_cues": rels,
+        "alias_expansions": aliases,
+        "alphanumeric_codes": codes,
+        "has_personal_reference": bool(proper or rels or re.search(r"\b(?:my|our|i\s+bought|i\s+went|i\s+met|i\s+ordered)\b", txt, re.I)),
+    }
+
+
+_MEDIA_ITEM_NOUN = r"(?:photos?|images?|pictures?|pics?|snapshots?|screenshots?|videos?|clips?|footage|recordings?|emails?|messages?|moments?|memory\s+pieces?|memories|slides?|records?)"
+_LIST_MEDIA_ITEMS_RE = re.compile(
+    rf"\b(?:show\s+me|find|retrieve|recall|list|give\s+me|pull\s+up|locate|return|gather|collect|report)\s+(?:all\s+)?(?:the\s+)?(?:my\s+|our\s+)?(?:[a-z0-9'-]+\s+){{0,4}}(?:{_MEDIA_ITEM_NOUN}|ids?)\b|"
+    rf"\bwhich\s+(?:of\s+(?:my|the)\s+)?(?:[a-z0-9'-]+\s+){{0,2}}{_MEDIA_ITEM_NOUN}\b|"
+    rf"\b(?:all|every)\s+(?:the\s+)?(?:my\s+)?{_MEDIA_ITEM_NOUN}\s+(?:of|from|where|that|showing|with|in|about|taken|sent|received|related)\b|"
+    rf"\b(?:report|provide|list|return|give)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:matching\s+|relevant\s+)?(?:photo|image|video|memory|item|evidence)?\s*ids?\b",
+    re.I,
+)
+_OPEN_ENTITY_LIST_RE = re.compile(
+    r"\b(?:list|name|what\s+are|which)\s+(?:all\s+)?(?:the\s+)?(?:[a-z0-9'-]+\s+){0,3}"
+    r"(?:hotels?|restaurants?|cities|towns?|villages?|places?|countries|conferences?|papers?|posters?|dishes?|items?|gifts?|shops?|stores?|flights?|airlines?|trains?|universities|events?|people|friends?|books?|movies?)\b",
+    re.I,
+)
+_PURE_COUNT_QUERY_RE = re.compile(
+    r"^\s*(?:how\s+many|how\s+much|what\s+(?:is|was)\s+the\s+total\s+(?:number|cost|amount|price|spend|spent|count|duration)|"
+    r"count\s+(?:how\s+many|the\s+number)|how\s+long\s+did\s+it\s+take)\b",
+    re.I,
+)
+_MULTIPART_Q_RE = re.compile(
+    r"\b(?:and\s+(?:where|when|which|what|who|how|name|list)|;\s*(?:where|when|which|what|who)|\?\s+[A-Z])\b",
+    re.I,
+)
+_LOC_QUERY_RE = re.compile(
+    r"\b(where\s+(?:did|was|were|is|are|have|had)|which\s+(?:city|country|place|restaurant|hotel|venue|street|station|airport|cafe|shop|store)|"
+    r"what\s+(?:city|country|location|place|address|venue|restaurant|hotel))\b",
+    re.I,
+)
+
+
+def multihop_query_decomposer(text, context=""):
+    """Contract-exact query classifier distinguishing memory-item list_recall from open-ended lists and multipart questions."""
+    txt = str(text or "").strip()
+    low = txt.lower()
+    is_multipart = bool(_MULTIPART_Q_RE.search(txt)) or txt.count("?") >= 2
+    asks_media_items = bool(_LIST_MEDIA_ITEMS_RE.search(txt)) and not bool(_OPEN_ENTITY_LIST_RE.search(txt))
+    if re.match(r"^\s*how\s+(?:many|much)\b", low):
+        asks_media_items = False
+    is_count = bool(_PURE_COUNT_QUERY_RE.search(txt)) and not asks_media_items and not is_multipart
+    is_loc = bool(_LOC_QUERY_RE.search(txt))
+    st = spatiotemporal_episode_bridge(txt, context)
+    mut = chronological_supersession_sense(txt, context)
+    ent = personal_entity_alias_sense(txt, context)
+    mods = []
+    if re.search(r"\b(photo|photos|image|images|picture|pictures|pic|pics|snapshot|screenshot)\b", low):
+        mods.append("image")
+    if re.search(r"\b(video|videos|clip|clips|footage|recording)\b", low):
+        mods.append("video")
+    if re.search(r"\b(email|emails|mail|inbox|confirmation|receipt|booking|message|sender)\b", low):
+        mods.append("email")
+    if asks_media_items:
+        qshape, out_contract = "list_recall", "comma_separated_memory_ids_only"
+    elif is_count:
+        qshape, out_contract = "number", "exact_verified_number_or_amount"
+    elif mut["requires_chronological_lineage"]:
+        qshape, out_contract = "temporal_update", "latest_authoritative_concise_answer"
+    elif is_loc:
+        qshape, out_contract = "location", "specific_grounded_place_name"
+    else:
+        qshape, out_contract = "open_end", "concise_grounded_answer_or_Unknown"
+    hop2_needed = bool(
+        st["needs_spatiotemporal_bridge"] or mut["requires_chronological_lineage"]
+        or asks_media_items or is_count or is_loc or is_multipart or len(ent["proper_entities"]) >= 2
+    )
+    return {
+        "query_shape": qshape,
+        "output_contract": out_contract,
+        "target_modalities": mods or ["any"],
+        "is_multipart": is_multipart,
+        "hop2_bridge_required": hop2_needed,
+        "exhaustive_scan_required": bool(asks_media_items or is_count or bool(_OPEN_ENTITY_LIST_RE.search(txt))),
+        "entities": ent["proper_entities"],
+        "dates": st["iso_dates"] + st["month_mentions"] + st["years"],
+    }
+
+
+_MEM_MEDIA_ID_RE = re.compile(r"\b(\d{8}_\d{6})\b")
+_MEM_EMAIL_ID_RE = re.compile(r"\b(email\d+)\b", re.I)
+
+
+def list_count_precision_modality(text, context=""):
+    """Validate emitted memory IDs against retrieved context and detect <=120s burst-photo clusters."""
+    draft = str(text or "")
+    ctx = str(context or "")
+    draft_ids = list(dict.fromkeys(_MEM_MEDIA_ID_RE.findall(draft) + [m.lower() for m in _MEM_EMAIL_ID_RE.findall(draft)]))
+    ctx_ids = set(_MEM_MEDIA_ID_RE.findall(ctx) + [m.lower() for m in _MEM_EMAIL_ID_RE.findall(ctx)])
+    ungrounded_ids = [i for i in draft_ids if ctx_ids and i not in ctx_ids]
+    media_stamps = sorted(_MEM_MEDIA_ID_RE.findall(draft))
+    burst_pairs = []
+    for a, b in zip(media_stamps, media_stamps[1:]):
+        if a[:8] == b[:8]:
+            try:
+                sa = int(a[9:11]) * 3600 + int(a[11:13]) * 60 + int(a[13:15])
+                sb = int(b[9:11]) * 3600 + int(b[11:13]) * 60 + int(b[13:15])
+                if 0 <= (sb - sa) <= 120:
+                    burst_pairs.append(f"{a}~{b}({sb - sa}s)")
+            except Exception:
+                pass
+    return {
+        "emitted_ids": draft_ids[:40],
+        "emitted_id_count": len(draft_ids),
+        "ungrounded_ids": ungrounded_ids[:12],
+        "burst_photo_clusters": burst_pairs[:12],
+        "id_grounding_clean": len(ungrounded_ids) == 0,
+    }
+
+
+_MEM_ABSTAIN_RE = re.compile(
+    r"^\s*(?:unknown|insufficient\s+information|no\s+evidence|no\s+information|not\s+available|"
+    r"cannot\s+be\s+determined|not\s+mentioned|abstention)\b",
+    re.I,
+)
+
+
+def evidence_sufficiency_abstention_sense(text, context=""):
+    """Audit draft answer grounding against retrieved Timechain evidence; flag ungrounded guesses for PoQ."""
+    draft = str(text or "").strip()
+    ctx = str(context or "")
+    is_abstain = bool(_MEM_ABSTAIN_RE.search(draft))
+    lc = list_count_precision_modality(draft, ctx)
+    issues = []
+    if not draft:
+        issues.append("empty_draft_answer")
+    if lc["ungrounded_ids"]:
+        issues.append(f"hallucinated_memory_ids:{','.join(lc['ungrounded_ids'][:4])}")
+    draft_nums = set(re.findall(r"\b\d+(?:\.\d+)?\b", draft))
+    ctx_nums = set(re.findall(r"\b\d+(?:\.\d+)?\b", ctx))
+    ungrounded_large_nums = sorted(
+        n for n in (draft_nums - ctx_nums)
+        if len(n.replace(".", "")) >= 4 and not re.match(r"^\d{8}$", n)
+    )[:6]
+    if ctx and not is_abstain and ungrounded_large_nums:
+        issues.append(f"ungrounded_numeric_literals:{','.join(ungrounded_large_nums)}")
+    draft_ents = personal_entity_alias_sense(draft, "")["proper_entities"]
+    ctx_low = ctx.lower()
+    ungrounded_ents = [e for e in draft_ents if ctx and e.lower() not in ctx_low][:6]
+    if ctx and not is_abstain and len(ungrounded_ents) >= 2 and not lc["emitted_ids"]:
+        issues.append(f"ungrounded_entities:{','.join(ungrounded_ents[:4])}")
+    return {
+        "is_abstention": is_abstain,
+        "ungrounded_ids": lc["ungrounded_ids"],
+        "ungrounded_large_nums": ungrounded_large_nums,
+        "ungrounded_entities": ungrounded_ents,
+        "issues": issues,
+        "evidence_grounded": len(issues) == 0,
+    }
+
+
+def autobiographical_consolidation_modality(text, context=""):
+    """Match a query against consolidated unlabeled life/session timeline episodes."""
+    txt_low = str(text or "").lower()
+    ctx = str(context or "")
+    matched = []
+    toks = {t for t in re.findall(r"[a-z0-9']+", txt_low) if len(t) >= 3}
+    for ln in ctx.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        low = s.lower()
+        hits_n = sum(1 for t in toks if t in low)
+        if hits_n >= 1:
+            matched.append((hits_n, s[:220]))
+    matched.sort(key=lambda x: -x[0])
+    return {"matched_autobiography_anchors": [x[1] for x in matched[:10]], "anchor_count": len(matched)}
+
+
+def crossmodal_sgm_grounding_modality(text, context=""):
+    """Assess whether a query involves noisy visual captions or email<->media spatiotemporal linking."""
+    txt = str(text or "")
+    low = txt.lower()
+    visual_nuance = bool(re.search(
+        r"\b(sneaky|hiding|peeking|hail|snow|storm|slow[- ]motion|sunset|timelapse|dish|dishes|food|meal|"
+        r"dessert|badge|poster|slide|sheep|cat|dog|wearing|holding|sign|receipt|menu|table)\b",
+        low,
+    ))
+    cross_modal = bool(spatiotemporal_episode_bridge(txt, context)["needs_spatiotemporal_bridge"])
+    return {
+        "visual_sgm_noise_tolerance_needed": visual_nuance,
+        "cross_modal_anchor_read_recommended": cross_modal or visual_nuance,
+        "grounding_directive": (
+            "Cross-modal linking: a photo/video taken within the time window and city/GPS of a confirmed email "
+            "or event IS grounded evidence even when auto-generated captions omit the venue name."
+        ),
+    }
+
+
+def geotemporal_facet_aggregation(text, context=""):
+    """Detect global/exhaustive geo-temporal aggregation queries needing direct SQLite Timechain facets."""
+    low = str(text or "").lower()
+    global_agg = bool(re.search(
+        r"\b(all\s+(?:the\s+)?(?:countries|cities|places|towns|villages|hotels|conferences|trips|visits|flights|receipts|taxis|restaurants|badges|papers|posters)|"
+        r"every\s+(?:country|city|place|hotel|conference|trip|visit|receipt|taxi|badge)|"
+        r"which\s+(?:countries|cities|places|hotels|conferences)\s+(?:have\s+i|did\s+i)|"
+        r"how\s+many\s+(?:countries|cities|places|times|nights|hotels|conferences|days|trips|visits)|"
+        r"total\s+(?:cost|amount|spent|spend|price|nights|days|number)|"
+        r"in\s+the\s+past\s+\w+\s+(?:years?|months?)|over\s+the\s+(?:last|past)\s+\w+\s+(?:years?|months?))\b",
+        low,
+    ))
+    day_sweep = bool(re.search(
+        r"\b(that\s+day|same\s+day|first\s+day|last\s+day|on\s+(?:that|the)\s+(?:day|evening|morning|trip)|"
+        r"during\s+(?:the|my|our)\s+\w+\s+(?:trip|conference|visit|stay|day)|every\s+(?:photo|video|clip|slide|meal|dish))\b",
+        low,
+    ))
+    tools = []
+    if global_agg:
+        tools.append("hippocampus_facets_or_lineage")
+    if day_sweep:
+        tools.append("hippocampus_sweep_range")
+    return {
+        "needs_global_facet_aggregation": global_agg,
+        "needs_day_or_trip_sweep": day_sweep,
+        "forbid_hop1_early_stop": bool(global_agg or day_sweep),
+        "recommended_facet_tools": tools,
+    }
+
+
+def entity_attribute_calc_sense(text, context=""):
+    """Detect named-entity-to-visual-attribute transfer needs and precision arithmetic/timezone/currency checks."""
+    txt = str(text or "")
+    low = txt.lower()
+    ent = personal_entity_alias_sense(txt, context)
+    visual_target = bool(re.search(
+        r"\b(photo|photos|image|images|video|videos|moment|moments|clip|clips|show\s+me|wearing|hiding|sneaky|sitting|eating|meal|holding|look|looking)\b",
+        low,
+    ))
+    needs_attr_transfer = bool(visual_target and (ent["proper_entities"] or ent["relationship_cues"]))
+    needs_calc_audit = bool(re.search(
+        r"\b(how\s+many|how\s+much|how\s+long|total|sum|spent|cost|price|duration|minutes?|hours?|days?|nights?|wait(?:ed|ing)?|between|eur|gbp|usd|£|€|\$)\b",
+        low,
+    ))
+    return {
+        "needs_entity_attribute_transfer": needs_attr_transfer,
+        "named_entities_for_transfer": ent["proper_entities"][:6],
+        "needs_precision_calc_audit": needs_calc_audit,
+    }
+
+
+def personal_entity_consolidation_modality(text, context=""):
+    """Match question entities against an unlabeled Entity Directory to surface observable visual/categorical attributes."""
+    txt = str(text or "")
+    ent_dir = str(context or "")
+    ent = personal_entity_alias_sense(txt, "")
+    matched_profiles, visual_expansions = [], []
+    if ent_dir:
+        lines = [ln.strip() for ln in ent_dir.splitlines() if ln.strip()]
+        q_tokens = set(re.findall(r"\b[A-Z][a-z]{2,}\b", txt))
+        for p in ent["proper_entities"]:
+            for tok in p.split():
+                if len(tok) >= 3:
+                    q_tokens.add(tok)
+        for ln in lines:
+            low_ln = ln.lower()
+            if any(re.search(rf"\b{re.escape(t.lower())}\b", low_ln) for t in q_tokens):
+                matched_profiles.append(ln)
+                for cue in re.findall(r"\b(cat|kitten|dog|puppy|longhair|shorthair|ragdoll|tabby|fluffy|feline|canine|white cat|grey cat|gray cat)\b", low_ln):
+                    if cue not in visual_expansions:
+                        visual_expansions.append(cue)
+    return {
+        "matched_entity_profiles": matched_profiles[:6],
+        "visual_attribute_expansions": visual_expansions[:6],
+        "has_entity_visual_bridge": bool(visual_expansions),
+    }
+
+
+def ring2ring_semantic_expansion(text, context=""):
+    """Plan zero-API offline semantic neighborhood expansion from verified Timechain anchor rings using local embeddings."""
+    anchors = list(dict.fromkeys(re.findall(r"\b(?:\d{8}_\d{6}|email\d+|#\d+)\b", str(text or "") + " " + str(context or ""), re.I)))
+    return {
+        "anchor_tokens": anchors[:12],
+        "offline_capable": True,
+        "expansion_strategy": "Use hippocampus.similar_to(anchor_indices) over local SQLite embeddings (zero external APIs).",
+    }
+
+
+def osm_rebrand_burst_field_tz_modality(text, context=""):
+    """Audit post-hoc metadata/OSM rebrand drift, burst-sibling linking, field-scoped sweeps, and EXIF-vs-UTC deltas."""
+    low = str(text or "").lower()
+    needs_rebrand = bool(re.search(r"\b(hotel|resort|restaurant|cafe|shop|venue|rebrand|brand|stayed|stay)\b", low))
+    needs_tz = bool(re.search(r"\b(how\s+long|wait|waited|duration|minutes|hours|days|nights|arrived|departure|taxi|flight|timelapse)\b", low))
+    needs_burst = bool(re.search(r"\b(all|every|photos|images|videos|slides|moments|receipt|ids?)\b", low))
+    return {
+        "needs_metadata_rebrand_crosscheck": needs_rebrand,
+        "needs_exif_utc_delta_audit": needs_tz,
+        "needs_burst_sibling_scan": needs_burst,
+    }
+
+
+_POS_ACQUIRER_RE = re.compile(
+    r"\b(abanca|comercia\s+global\s+payments|banco\s+sabadell|redsys|santander|caixabank|sumup|izettle|zettle|"
+    r"radio\s*taxi|taxiclick|licencia\s*n?\.?\s*\d+|importe|origen|destino)\b",
+    re.I,
+)
+_EU_AMOUNT_RE = re.compile(
+    r"(?:importe|total|eur|€|gbp|£|usd|\$)\s*[:=]?\s*(\d{1,5}[.,]\d{2})\b|\b(\d{1,5}[.,]\d{2})\s*(?:eur|€|gbp|£|usd|\$)\b",
+    re.I,
+)
+
+
+def pos_receipt_taxi_ocr_disambiguation(text, context=""):
+    """Override VLM receipt mis-captioning by parsing raw POS acquirer markers, routes, and European comma-decimal totals."""
+    raw = str(text or "") + "\n" + str(context or "")
+    markers = sorted({m.group(0).strip() for m in _POS_ACQUIRER_RE.finditer(raw)})[:12]
+    amounts = []
+    for m in _EU_AMOUNT_RE.finditer(raw):
+        val = (m.group(1) or m.group(2) or "").replace(",", ".")
+        if val and val not in amounts:
+            amounts.append(val)
+    is_taxi_pos = bool(re.search(r"\b(taxi|licencia|origen|destino|taxiclick|cab|uber|bolt)\b", raw, re.I))
+    return {
+        "pos_acquirer_markers": markers,
+        "parsed_ocr_amounts": amounts[:12],
+        "taxi_receipt_detected": is_taxi_pos,
+        "override_vlm_caption": bool(markers or is_taxi_pos),
+    }
+
+
+def sensor_envelope_media_physics_sense(text, context=""):
+    """Detect physical/sensor media cues (slow-motion, timelapse, focal zoom, bitrate, EXIF) and flag dropped telemetry."""
+    txt = str(text or "")
+    ctx = str(context or "")
+    low = (txt + "\n" + ctx).lower()
+    asks_physics = bool(re.search(
+        r"\b(slow[- ]?motion|slo[- ]?mo|timelapse|time[- ]?lapse|hyper[- ]?lapse|fps|frame\s*rate|"
+        r"high[- ]?speed|resolution|4k|bitrate|duration|how\s+long\s+(?:is|was)\s+the\s+video|"
+        r"zoom(?:ed)?|telephoto|macro|wide[- ]?angle|flash|night\s+mode|camera|device|codec|exif)\b",
+        low,
+    ))
+    dur_m = re.search(r"\bduration[=:]\s*(\d+(?:\.\d+)?)\s*s?\b", ctx, re.I)
+    size_m = re.search(r"\bfile_size[=:]\s*(\d+)\b", ctx, re.I)
+    frames_m = re.search(r"\bnum_frames_analyzed[=:]\s*(\d+)\b", ctx, re.I)
+    dur_s = float(dur_m.group(1)) if dur_m else None
+    size_b = int(size_m.group(1)) if size_m else None
+    bitrate_mbps = round((size_b * 8.0) / (dur_s * 1_000_000.0), 2) if (dur_s and dur_s > 0 and size_b) else None
+    has_sensor_envelope = any(k in ctx.lower() for k in ("duration", "file_size", "camera_settings", "focal_length", "codec", "width", "height"))
+    return {
+        "asks_media_physics": asks_physics,
+        "has_sensor_envelope": has_sensor_envelope,
+        "duration_sec": dur_s,
+        "bitrate_mbps": bitrate_mbps,
+        "frames_analyzed": int(frames_m.group(1)) if frames_m else None,
+        "missing_sensor_telemetry_warning": bool(asks_physics and not has_sensor_envelope),
+    }
+
+
+def summary_degeneration_quarantine_sense(text, context=""):
+    """Detect VLM/OCR repetition-loop degeneration and silent tail truncation; sanitize text and alert PoQ."""
+    raw = str(context or text or "")
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    tokens = re.findall(r"\S+", raw)
+    line_unique_ratio = round(len(set(lines)) / len(lines), 3) if len(lines) >= 8 else 1.0
+    ngrams = [" ".join(tokens[i:i + 3]).lower() for i in range(max(0, len(tokens) - 2))]
+    ngram_unique_ratio = round(len(set(ngrams)) / len(ngrams), 3) if len(ngrams) >= 24 else 1.0
+    max_run, cur_run = 1, 1
+    for a, b in zip(lines, lines[1:]):
+        if a.lower() == b.lower():
+            cur_run += 1
+            max_run = max(max_run, cur_run)
+        else:
+            cur_run = 1
+    phrase_loop = bool(re.search(r"(.{10,55}?)\1{4,}", raw, re.I | re.S))
+    corrupted = bool(
+        max_run >= 5 or phrase_loop
+        or (len(lines) >= 12 and line_unique_ratio < 0.35)
+        or (len(ngrams) >= 40 and ngram_unique_ratio < 0.30)
+    )
+    clean_lines, seen_counts = [], {}
+    for ln in lines:
+        key = ln.lower()
+        seen_counts[key] = seen_counts.get(key, 0) + 1
+        if seen_counts[key] <= 2:
+            clean_lines.append(ln)
+    return {
+        "degeneration_detected": corrupted,
+        "max_identical_line_run": max_run,
+        "line_unique_ratio": line_unique_ratio,
+        "ngram_unique_ratio": ngram_unique_ratio,
+        "phrase_loop_detected": phrase_loop,
+        "truncated_source_risk": corrupted,
+        "clean_line_count": len(clean_lines),
+        "sanitized_preview": "\n".join(clean_lines[:24])[:800],
+    }
+
+
+def sanitize_ring_text(text):
+    """Strip repetition-loop OCR/VLM spam from ring text before indexing. Returns (clean_text, was_degenerated)."""
+    raw = str(text or "")
+    if len(raw) < 120:
+        return raw, False
+    chk = summary_degeneration_quarantine_sense("", raw)
+    if not chk["degeneration_detected"]:
+        return raw, False
+    # Deduplicate repeated lines AND collapse repeated mid-line phrases
+    lines, seen = [], {}
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        k = s.lower()
+        seen[k] = seen.get(k, 0) + 1
+        if seen[k] <= 2:
+            s = re.sub(r"(.{10,55}?)\1{3,}", r"\1 [TRUNCATED_LOOP]", s, flags=re.I | re.S)
+            lines.append(s)
+    return "\n".join(lines), True
+
+
+_TRANSIT_WAIT_RE = re.compile(
+    r"\b(how\s+long\s+(?:did\s+i|have\s+i)?\s*(?:wait|queue|stand|stay|take)|"
+    r"wait(?:ed|ing)?\s+(?:time|for|before)|queue(?:d|ing)?\s+for|elapsed|delay|layover|between\s+arriving)\b",
+    re.I,
+)
+_BOARDING_TRANSIT_RE = re.compile(
+    r"\b(boarding\s+pass|depart(?:ed|ure|ing)?|flight|train|coach|bus|airport|terminal|arrivals?|gate|scheduled)\b",
+    re.I,
+)
+
+
+def causal_kinematics_temporal_inference(text, context=""):
+    """Cross-check photo timestamps against upstream schedule kinematics (departure + transit duration + TZ)."""
+    q = str(text or "")
+    ctx = str(context or "")
+    needs_wait = bool(_TRANSIT_WAIT_RE.search(q))
+    has_transit = bool(_BOARDING_TRANSIT_RE.search(q + "\n" + ctx))
+    asks_days_vs_nights = bool(re.search(r"\b(how\s+many\s+(?:days?|nights?)|duration|total\s+days?)\b", q, re.I))
+    tz_cues = sorted(set(re.findall(r"\b(?:UTC|GMT|BST|CET|CEST|EST|EDT|CST|CDT|PST|PDT|AEST|[+-]\d{2}:?\d{2})\b", ctx)))[:6]
+    return {
+        "needs_wait_kinematics_check": needs_wait,
+        "has_upstream_transit_anchors": has_transit,
+        "first_photo_not_arrival_risk": bool(needs_wait and has_transit),
+        "asks_days_vs_nights": asks_days_vs_nights,
+        "timezone_markers_found": tz_cues,
+    }
+
+
+_OVERFLIGHT_RE = re.compile(
+    r"\b(airplane\s+window|plane\s+window|aircraft\s+wing|view\s+from\s+(?:an?\s+)?(?:airplane|plane|flight)|"
+    r"aerial\s+view\s+from\s+(?:a\s+)?(?:plane|flight)|flying\s+over|in[- ]?flight)\b",
+    re.I,
+)
+_AIRPORT_TRANSIT_RE = re.compile(
+    r"\b(airport|terminal\s*\d*[a-z]?|skycourt|boarding\s+pass|gate\s+[a-z]?\d+|layover|transit|connecting\s+flight|apron)\b",
+    re.I,
+)
+
+
+def burst_closure_geo_hierarchy_modality(text, context=""):
+    """Detect <=30s sandwiched burst-sibling clusters AND parse full multi-level geo-administrative hierarchies."""
+    txt = str(text or "")
+    ctx = str(context or "")
+    stamps = sorted(set(_MEM_MEDIA_ID_RE.findall(txt + "\n" + ctx)))
+    tight_clusters = []
+    for st in stamps:
+        sec = int(st[9:11]) * 3600 + int(st[11:13]) * 60 + int(st[13:15])
+        if tight_clusters and tight_clusters[-1][0][:8] == st[:8]:
+            prev = tight_clusters[-1][-1]
+            psec = int(prev[9:11]) * 3600 + int(prev[11:13]) * 60 + int(prev[13:15])
+            if 0 <= (sec - psec) <= 30:
+                tight_clusters[-1].append(st)
+                continue
+        tight_clusters.append([st])
+    multi_bursts = [c for c in tight_clusters if len(c) >= 2]
+    geo_levels = []
+    for ln in ctx.splitlines():
+        if ln.count(",") >= 3 and len(ln) <= 220:
+            parts = [p.strip() for p in ln.split(",") if p.strip()]
+            non_zip = [p for p in parts if not re.match(r"^[A-Z0-9 -]{3,10}$", p) or re.match(r"^[A-Za-z][a-z]+$", p)]
+            if len(non_zip) >= 3:
+                geo_levels.append({
+                    "leaf": non_zip[0],
+                    "admin_chain": non_zip[1:-1],
+                    "region": non_zip[-2] if len(non_zip) >= 2 else "",
+                    "country": non_zip[-1],
+                })
+    return {
+        "tight_30s_burst_clusters": multi_bursts[:10],
+        "geo_hierarchy_samples": geo_levels[:8],
+        "aerial_overflight_signal": bool(_OVERFLIGHT_RE.search(ctx)),
+        "airport_transit_signal": bool(_AIRPORT_TRANSIT_RE.search(ctx)),
+    }
+
+
+# Opt-in v3.39.0 memory pack faculty ops (packs/memory-recall-v1.json). Kept in
+# PACK_OPS (not base OPS) so base OPS remains strictly 1-to-1 with the 42 curated
+# base faculties while imported memory pack faculties still execute natively via run_for().
+PACK_OPS = {
+    "Spatiotemporal Cross-Modal Episode Bridge Modality": spatiotemporal_episode_bridge,
+    "Chronological Supersession & State-Delta Sense": chronological_supersession_sense,
+    "Personal Entity & Alias Resolution Sense": personal_entity_alias_sense,
+    "Multi-Hop Query-Decomposition & Constraint-Extraction Modality": multihop_query_decomposer,
+    "Exhaustive List-Recall & Deduplicated Count-Ledger Modality": list_count_precision_modality,
+    "Evidence-Sufficiency & PoQ Abstention Calibration Sense": evidence_sufficiency_abstention_sense,
+    "Autobiographical Life-Timeline Consolidation Modality": autobiographical_consolidation_modality,
+    "Cross-Modal SGM Noise-Tolerant Grounding & Anchor-Read Modality": crossmodal_sgm_grounding_modality,
+    "Timechain Structured Geo-Temporal Facet Aggregation Modality": geotemporal_facet_aggregation,
+    "Entity-Attribute Transfer & Precision Calculation Verification Sense": entity_attribute_calc_sense,
+    "Unlabeled Personal Entity & Visual-Attribute Consolidation Modality": personal_entity_consolidation_modality,
+    "Zero-API Ring-to-Ring Semantic Neighborhood Expansion Modality": ring2ring_semantic_expansion,
+    "Metadata-Rebrand Drift, Burst-Sibling, Field-Scoped Sweep & EXIF-UTC Delta Modality": osm_rebrand_burst_field_tz_modality,
+    "POS-Acquirer Receipt & Taxi-License OCR Disambiguation Modality": pos_receipt_taxi_ocr_disambiguation,
+    "Lossless Sensor-Envelope & Media-Physics Sense": sensor_envelope_media_physics_sense,
+    "Summary-Degeneration & OCR Repetition-Loop Quarantine Sense": summary_degeneration_quarantine_sense,
+    "Causal-Kinematics & Missing-Anchor Temporal Inference Modality": causal_kinematics_temporal_inference,
+    "Episodic Burst-Closure & Geo-Administrative Hierarchy Modality": burst_closure_geo_hierarchy_modality,
+}
+
+
+# --------------------------------------------------------------------------- #
 # Grown-faculty ops — autonomous, LOCAL, and SAFE.
 #
 # When Cambium grows a new faculty (sprout/fuse) and promotes it, it should get a
@@ -1268,6 +1950,24 @@ _PRIMITIVE_OPS = {
     "sycophancy_pushback_sense": sycophancy_pushback_sense,
     "statutory_author_code_precision": statutory_author_code_precision,
     "premise_deconstruction_modality": premise_deconstruction_modality,
+    "spatiotemporal_episode_bridge": spatiotemporal_episode_bridge,
+    "chronological_supersession_sense": chronological_supersession_sense,
+    "personal_entity_alias_sense": personal_entity_alias_sense,
+    "multihop_query_decomposer": multihop_query_decomposer,
+    "list_count_precision_modality": list_count_precision_modality,
+    "evidence_sufficiency_abstention_sense": evidence_sufficiency_abstention_sense,
+    "autobiographical_consolidation_modality": autobiographical_consolidation_modality,
+    "crossmodal_sgm_grounding_modality": crossmodal_sgm_grounding_modality,
+    "geotemporal_facet_aggregation": geotemporal_facet_aggregation,
+    "entity_attribute_calc_sense": entity_attribute_calc_sense,
+    "personal_entity_consolidation_modality": personal_entity_consolidation_modality,
+    "ring2ring_semantic_expansion": ring2ring_semantic_expansion,
+    "osm_rebrand_burst_field_tz_modality": osm_rebrand_burst_field_tz_modality,
+    "pos_receipt_taxi_ocr_disambiguation": pos_receipt_taxi_ocr_disambiguation,
+    "sensor_envelope_media_physics_sense": sensor_envelope_media_physics_sense,
+    "summary_degeneration_quarantine_sense": summary_degeneration_quarantine_sense,
+    "causal_kinematics_temporal_inference": causal_kinematics_temporal_inference,
+    "burst_closure_geo_hierarchy_modality": burst_closure_geo_hierarchy_modality,
 }
 
 # v3.11: model-authored ops are NO LONGER built or executed by the skill. The agent
@@ -1406,8 +2106,9 @@ except Exception:
 
 def run_for(name, text, context=""):
     """Run the executable op for a fired faculty `name`, or None if it has none. Base OPS
-    first, then human-activated arbitrary-code ops from the local active_ops module."""
-    op = OPS.get(name) or _ACTIVE_OPS.get(name)
+    first, then shipped opt-in PACK_OPS (e.g. packs/memory-recall-v1.json), then
+    human-activated arbitrary-code ops from the local active_ops module."""
+    op = OPS.get(name) or PACK_OPS.get(name) or _ACTIVE_OPS.get(name)
     if not op:
         return None
     try:
