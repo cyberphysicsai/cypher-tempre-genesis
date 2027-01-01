@@ -1,5 +1,55 @@
 # Changelog
 
+## v3.40.0 - 2027-01-01
+
+Terminal, coding, systems, science, and media faculty pack & execution-reliability release:
+ships 18 general-purpose faculties (`C01–C18`, 9 Senses + 9 Modalities) backed by pure-stdlib
+read-only workspace/AST/schema/binary/pixel/proof/score analyzers in `coding_senses.py` and
+hash-verified `packs/terminal-coding-v1.json`, plus 5 core engine upgrades eliminating silent
+op failures, dead-stub pack shadowing, signature mismatches, and prose-only pre-submit forks —
+100% pure Python stdlib, zero process spawning, zero dynamic execution, zero network calls.
+
+### Added
+- **Bundled Terminal & Coding Faculty Pack `v1.0.0` (`packs/terminal-coding-v1.json`) & Pure-Stdlib Analyzer Module (`coding_senses.py`):**
+  - Ships 18 domain-routed (`category: "coding"`) faculties (`C01–C18`) with verified canonical
+    `pack_sha256` and native dual-contract `callable(text, context="") -> dict` operators wired
+    into `modality_ops.PACK_OPS` — importable on any install via
+    `python3 faculties.py import packs/terminal-coding-v1.json`:
+    - **9 Senses (`C01–C09`):** Spec-Contract Atomizer & Proof Ledger, Closed-World Input &
+      Unused-Schema Census, Static Code AST & Footgun X-Ray, Legacy-Interface & Hook
+      Preservation Diff, Binary/Firmware/Protocol Forensics, Web DOM/SSR-CLS & Exact-Zero Pixel
+      Layout Audit, ML Tensor/Shard/Serving-Stream Integrity, Closed-World Documentary &
+      Multi-Constraint Compliance, and Cambium Live Op Contract & Telemetry Validator.
+    - **9 Modalities (`C10–C18`):** Container Execution Parity & Privilege-Drop Audit,
+      Anti-Rationalization & Pre-Submit Hard-Veto Gate, Hostile Non-Folded Mutation &
+      True-Runtime Fuzzer Checklist, Differential Codec & Cryptanalysis Inverse, Concurrency
+      Barrier & Crash-Recovery Invariant, Numerical Convergence/Interior-Margin & AIC/BIC
+      Model-Selection, Formal Proof & Zero-Sorry Completeness (Coq/Lean), 3D CAD/RTL/MusicXML
+      Round-Trip Verification, and Fresh-Frame Task Hygiene & Invariant Distiller.
+  - Exposes a pure-stdlib read-only CLI (`python3 coding_senses.py <subcmd>`) covering
+    `spec-intake`, `spec-record`, `schema-census`, `code-xray`, `interface-diff`,
+    `binary-forensics`, `image-diff`, `proof-audit`, `musicxml-audit`, `artifact-parity`,
+    `presubmit-gate`, and `fuzz-vectors`.
+- **Visible Op-Error Telemetry (`modality_ops.py`):**
+  - `run_for()` and `run_all()` stay fail-open so labeling/sealing never crash, while recording
+    exceptions into `_OP_ERRORS` via `op_error_stats()` / `reset_op_errors()` and exposing
+    `has_live_op()` so broken op signatures surface visibly instead of vanishing silently.
+- **Capability-Aware Pack Deduplication (`faculties.py`):**
+  - `import_pack()` now skips exact-name duplicates while preventing dead frame-only stubs
+    from lexically suppressing genuinely executable pack operators (`effect.type == "op"` with
+    a live `modality_ops.has_live_op()` target).
+- **Static AST Signature Validation on Cambium Op Proposals (`cambium.py`):**
+  - `propose_op()` runs read-only `_validate_op_signature(code)` via `ast.parse()` (zero code
+    execution) and attaches `signature_check` / `signature_valid` metadata verifying the
+    `op(text, context="")` contract before human review.
+- **Executable-Evidence Gate on Chronosynaptic Forks (`chronosynaptic.py`):**
+  - Adds optional `require_evidence=True` / `--require-evidence` flag on `collapse-notes`,
+    hard-vetoing rationalization phrases, missing `executed_probes` / concrete probe evidence,
+    or single-perspective collapses without an adversarial counter-perspective.
+- **Op-Contract Health Audit (`doctor.py`):**
+  - Adds check `op_contracts` auditing `modality_ops.op_error_stats()` and probing loaded
+    `_ACTIVE_OPS` against the `(text, context)` contract.
+
 ## v3.39.0 - 2026-12-31
 
 Long-term episodic and multimodal memory architecture release: promotes all 18 battle-tested

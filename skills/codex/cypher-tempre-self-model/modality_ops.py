@@ -2091,6 +2091,14 @@ def register_grown_op(registry_root, name, spec):
         return False
 
 
+# Opt-in v3.40.0 terminal & coding pack ops (packs/terminal-coding-v1.json).
+try:
+    from coding_senses import CODING_PACK_OPS as _CODING_PACK_OPS
+    if isinstance(_CODING_PACK_OPS, dict):
+        PACK_OPS.update(_CODING_PACK_OPS)
+except Exception:
+    pass
+
 # Per-user, human-placed ops for ACTIVATED arbitrary-code faculties. A PLAIN, STATIC
 # import of an optional local module (NOT a dynamic exec/eval/compile — a static scanner
 # has nothing to flag). active_ops.py is gitignored and never shipped; a human creates it
@@ -2104,16 +2112,45 @@ except Exception:
     _ACTIVE_OPS = {}
 
 
+# v3.40.0 op-error telemetry: run_for() remains fail-open so labeling/sealing never crash,
+# but broken op signatures (e.g., TypeError from mismatched args) are recorded visibly for
+# doctor.py and Cambium validation rather than vanishing silently.
+_OP_ERRORS: dict = {}
+
+
+def _record_op_error(name, exc):
+    rec = _OP_ERRORS.get(name) or {"count": 0, "last_error": ""}
+    rec["count"] += 1
+    rec["last_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    _OP_ERRORS[name] = rec
+
+
+def op_error_stats():
+    """Return copy of runtime op errors observed by run_for()/run_all()."""
+    return {k: dict(v) for k, v in _OP_ERRORS.items()}
+
+
+def reset_op_errors():
+    """Clear recorded op error counters (for tests/fresh sessions)."""
+    _OP_ERRORS.clear()
+
+
+def has_live_op(name):
+    """Return True iff `name` resolves to an executable op in OPS, PACK_OPS, or _ACTIVE_OPS."""
+    return bool(OPS.get(name) or PACK_OPS.get(name) or _ACTIVE_OPS.get(name))
+
+
 def run_for(name, text, context=""):
     """Run the executable op for a fired faculty `name`, or None if it has none. Base OPS
-    first, then shipped opt-in PACK_OPS (e.g. packs/memory-recall-v1.json), then
+    first, then shipped opt-in PACK_OPS (memory-recall-v1, terminal-coding-v1), then
     human-activated arbitrary-code ops from the local active_ops module."""
     op = OPS.get(name) or PACK_OPS.get(name) or _ACTIVE_OPS.get(name)
     if not op:
         return None
     try:
         return op(text, context)
-    except Exception:
+    except Exception as exc:
+        _record_op_error(name, exc)
         return None      # an op must never break labeling/sealing
 
 
@@ -2126,7 +2163,8 @@ def run_all(fired_names, text, context="", extra_ops=None):
         if r is None and extra_ops and nm in extra_ops:
             try:
                 r = extra_ops[nm](text, context)
-            except Exception:
+            except Exception as exc:
+                _record_op_error(nm, exc)
                 r = None
         if r is not None:
             out[nm] = r

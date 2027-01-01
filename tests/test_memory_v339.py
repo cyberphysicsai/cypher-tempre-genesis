@@ -224,8 +224,10 @@ def main() -> int:
     # 6. Bundle parity across all 5 runtimes
     ref_pack = pack_path.read_bytes()
     ref_ver = (SKILL / "VERSION").read_text(encoding="utf-8").strip()
-    check("VERSION == 3.39.0 across all 5 bundles",
-          ref_ver == "3.39.0" and all((b / "VERSION").read_text(encoding="utf-8").strip() == "3.39.0" for b in BUNDLES))
+    ver_tuple = tuple(int(x) for x in ref_ver.split(".")[:3])
+    check("VERSION >= 3.39.0 and identical across all 5 bundles",
+          ver_tuple >= (3, 39, 0) and all((b / "VERSION").read_text(encoding="utf-8").strip() == ref_ver for b in BUNDLES),
+          f"ref_ver={ref_ver}")
     check("packs/memory-recall-v1.json identical across all 5 bundles",
           all((b / "packs" / "memory-recall-v1.json").exists() and (b / "packs" / "memory-recall-v1.json").read_bytes() == ref_pack for b in BUNDLES))
 

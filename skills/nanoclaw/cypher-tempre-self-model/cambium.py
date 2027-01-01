@@ -457,6 +457,35 @@ def _find_grown_faculty(home: Path, selector: str, kind=None):
     return None, None
 
 
+def _validate_op_signature(code: str) -> dict:
+    """Read-only static AST check verifying proposed op code defines a callable accepting (text, context='').
+    Never executes or compiles code; purely inspects def parameter counts."""
+    import ast as _ast
+    src = str(code or "").strip()
+    if not src:
+        return {"valid": False, "reason": "empty op_code"}
+    try:
+        tree = _ast.parse(src)
+    except SyntaxError as exc:
+        return {"valid": False, "reason": f"syntax error at line {exc.lineno}: {exc.msg}"}
+    funcs = [n for n in tree.body if isinstance(n, _ast.FunctionDef)]
+    if not funcs:
+        return {"valid": False, "reason": "no top-level def found"}
+    # Accept if ANY top-level function can be called with 2 positional args (text, context)
+    for fn in funcs:
+        args = fn.args
+        n_pos = len(args.posonlyargs) + len(args.args)
+        n_req = n_pos - len(args.defaults)
+        has_varargs = args.vararg is not None
+        if n_req <= 2 and (has_varargs or n_pos >= 2):
+            return {"valid": True, "function": fn.name}
+    names = [f"{fn.name}({len(fn.args.args)} args)" for fn in funcs]
+    return {
+        "valid": False,
+        "reason": f"contract mismatch: modality_ops.run_for calls op(text, context=''), found {', '.join(names)}",
+    }
+
+
 def propose_op(root: Path, name: str, code: str, kind: str = "sense", function: str = "",
                category: str = "knowledge", seed_terms=None, registry_root=None,
                difficulty: int = 0):
@@ -469,28 +498,39 @@ def propose_op(root: Path, name: str, code: str, kind: str = "sense", function: 
     home = registry_home(root, registry_root)
     tc = Timechain(root)
     k = "modality" if kind == "modality" else "sense"
+    sig_check = _validate_op_signature(str(code or ""))
     data = load_emergent(home)
     fac = next((f for f in data["faculties"] if f.get("name") == name and f.get("kind") == k), None)
     if fac:
         fac["op_code"] = str(code or "")
         fac["status"] = "proposed"
+        fac["signature_check"] = sig_check
     else:
         fac = {"eid": f"E{len(data['faculties']) + 1}", "kind": k, "name": name,
                "function": function or f"Proposed {k}: {name}", "category": category,
                "origin": "model-authored proposal", "parents": [],
                "seed_terms": list(seed_terms or []), "op_code": str(code or ""),
+               "signature_check": sig_check,
                "status": "proposed", "recurrence": 1, "born_at": now_iso(), "promoted_to_id": None}
         data["faculties"].append(fac)
     save_emergent(home, data)
     payload = {"event": "faculty_op_proposed", "eid": fac["eid"], "name": name, "kind": k,
                "op_code_chars": len(str(code or "")), "status": "proposed",
+               "signature_valid": sig_check["valid"],
                "registry": "registry/emergent.json",
                "summary": (f"Proposed coded {k} '{name}' to emergent (DORMANT) — full op code stored "
                            f"inert, NOT executed; awaits human review + `cambium activate`.")}
     ring = tc.seal("faculty-op-proposed", payload,
                    poq={"coherence": 215, "relevance": 210, "novelty": 205,
                         "consistency": 215, "depth": 210, "covenant": 245}, difficulty=difficulty)
-    return {"ok": True, "eid": fac["eid"], "name": name, "kind": k, "status": "proposed"}, ring
+    return {
+        "ok": True,
+        "eid": fac["eid"],
+        "name": name,
+        "kind": k,
+        "status": "proposed",
+        "signature_check": sig_check,
+    }, ring
 
 
 def activate(root: Path, selector: str, registry_root=None, difficulty: int = 0):

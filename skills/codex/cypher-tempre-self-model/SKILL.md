@@ -963,6 +963,7 @@ python3 faculties.py show pack.json          # inspect + verify the pack hash
 python3 faculties.py import pack.json [--dry-run]
 python3 faculties.py import packs/alignment-pack.json      # bundled alignment faculty pack (v1.3.1)
 python3 faculties.py import packs/memory-recall-v1.json    # bundled episodic & multimodal memory pack (v1.0.0, 18 ops)
+python3 faculties.py import packs/terminal-coding-v1.json  # bundled terminal, coding, systems, science & media pack (v1.0.0, 18 ops)
 ```
 
 - Packs carry **provenance** (donor chain head, and each faculty's `born_ring` hash,
@@ -971,7 +972,8 @@ python3 faculties.py import packs/memory-recall-v1.json    # bundled episodic & 
   immediately into both the per-turn loop and the Pre-Tool / Pre-Reply PoQ Gate.
 - Import is **defended**: pack hash must verify; every faculty's text is
   immune-screened at the membrane; near-duplicates are skipped via coverage
-  (`detect_gap`); flood guards refuse oversized packs/functions (coverage flooding
+  (`detect_gap`) with capability-aware dedup (v3.40.0: frame-only stubs never shadow live
+  executable pack ops); flood guards refuse oversized packs/functions (coverage flooding
   would dull Cambium's growth signal). Imports land in per-user `grown.json` — never
   the shipped base — tagged `imported:<pack>@<version> by <author>`, and the import
   seals a `faculty-import` ring. The ascent stays auditable.
@@ -988,6 +990,16 @@ python3 faculties.py import packs/memory-recall-v1.json    # bundled episodic & 
   Hippocampus schema v3 commands (`hippocampus.py facets|sweep|field-grep|burst|lineage|similar`)
   and `dream.py consolidate` (`entity_directory.json` + `episode_timeline.txt`) for zero-overhead
   long-horizon recall without adding prompt weight to non-memory turns.
+- **Bundled Terminal & Coding Pack (`packs/terminal-coding-v1.json`, v1.0.0 — v3.40.0).**
+  Ships 18 domain-routed (`category: "coding"`) faculties (`C01–C18`, 9 Senses + 9 Modalities)
+  backed by pure-stdlib read-only analyzers in `coding_senses.py` (spec-contract ledger,
+  unused-schema census, AST footgun X-ray, legacy-interface preservation diff, binary/firmware
+  forensics, DOM/exact-0 pixel audit, ML shard/stream audit, documentary compliance, op-contract
+  telemetry, artifact parity, pre-submit hard-veto gate, hostile mutation checklists, codec/crypto
+  inverse, concurrency barrier invariants, numerical convergence/AIC-BIC, Coq/Lean zero-sorry
+  audit, CAD/RTL/MusicXML round-trip verification, and fresh-frame invariant distillation). Pair
+  with `chronosynaptic.py collapse-notes --require-evidence` to hard-veto rationalizations or
+  unverified pre-submission forks, and `doctor.py` (`op_contracts`) to verify live op health.
 - Honest boundary: the lens transfers, the lived calibration does not — imported
   faculties re-localize through your own recurrence and telemetry.
 

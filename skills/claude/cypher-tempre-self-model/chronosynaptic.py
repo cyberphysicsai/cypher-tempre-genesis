@@ -70,6 +70,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -709,7 +710,7 @@ class ChronosynapticTree:
             return []
 
     def collapse_explicit_notes(self, notes, query=None, context=None, winner=None,
-                                difficulty=0, do_seal=True):
+                                difficulty=0, do_seal=True, require_evidence=False):
         if isinstance(notes, list):
             top = {}
             raw_perspectives = notes
@@ -731,6 +732,26 @@ class ChronosynapticTree:
             normalize_perspective_note(note, i)
             for i, note in enumerate(raw_perspectives, start=1)
         ]
+
+        # v3.40.0 executable-evidence & anti-rationalization audit for pre-submission forks
+        _rat_rx = re.compile(
+            r"\b(probably\s+(?:won'?t|not|fine|ok|doesn'?t)|close\s+enough|visually\s+identical|"
+            r"good\s+enough|should\s+be\s+fine|minor\s+(?:edge\s+case|mismatch)|won'?t\s+matter)\b",
+            re.I,
+        )
+        _probe_rx = re.compile(r"(exit[=_ ]?0|100%|0\.00\d|passed\s+\d+/\d+|L1\s*=\s*0|sha256)", re.I)
+        executed_probes = top.get("executed_probes") if isinstance(top, dict) else None
+        raw_blob = json.dumps(top or raw_perspectives, ensure_ascii=False)
+        rationalizations = list(dict.fromkeys(m.group(0) for m in _rat_rx.finditer(raw_blob)))
+        has_probe_evidence = bool(executed_probes) or bool(_probe_rx.search(raw_blob))
+        if require_evidence:
+            if rationalizations:
+                raise ValueError(f"evidence gate VETO — rationalization detected: {rationalizations}")
+            if not has_probe_evidence:
+                raise ValueError("evidence gate VETO — missing executed_probes or concrete verification evidence")
+            if len(perspectives) < 2:
+                raise ValueError("evidence gate VETO — adversarial counter-perspective required (len >= 2)")
+
         cv = collapse_verdict(perspectives, winner=winner)
         chosen = cv["winner"]
         synthesis = top.get("synthesis") or chosen["summary"]
@@ -916,6 +937,7 @@ def cmd_collapse_notes(args):
             winner=args.winner,
             difficulty=args.difficulty,
             do_seal=args.seal,
+            require_evidence=getattr(args, "require_evidence", False),
         )
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"collapse-notes error: {exc}")
@@ -980,6 +1002,8 @@ def build_parser():
     pn.add_argument("--context", default=None, help="override/define context")
     pn.add_argument("--winner", default=None, help="chosen perspective name or 1-based index")
     pn.add_argument("--seal", action="store_true", help="seal the explicit collapse into the Timechain")
+    pn.add_argument("--require-evidence", action="store_true",
+                    help="hard-veto rationalizations or missing executed_probes on pre-submission forks")
     pn.add_argument("--difficulty", type=int, default=0)
     pn.set_defaults(func=cmd_collapse_notes)
     return p

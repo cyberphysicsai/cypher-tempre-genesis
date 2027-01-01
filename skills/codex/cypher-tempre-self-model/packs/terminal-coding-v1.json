@@ -1,0 +1,484 @@
+{
+  "pack_format": 1,
+  "name": "cypher-tempre-terminal-coding",
+  "version": "1.0.0",
+  "domain": "terminal-coding-systems-science-media",
+  "author": "cyberphysicsai",
+  "created_at": "2027-01-01T19:55:00+00:00",
+  "donor": {
+    "genesis_name": "CypherTempre",
+    "chain_head_index": null,
+    "chain_head_hash": null
+  },
+  "faculties": [
+    {
+      "kind": "sense",
+      "name": "Spec-Contract Atomizer & Proof Ledger Sense",
+      "category": "coding",
+      "function": "Atomize task specifications into machine-tracked requirement clauses (paths, exact literals, numeric tolerances, negative constraints) and require executed proof results before submission.",
+      "seed_terms": [
+        "spec",
+        "contract",
+        "clause",
+        "requirement",
+        "path",
+        "tolerance",
+        "format",
+        "testid",
+        "proof",
+        "ledger"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Spec-Contract Atomizer & Proof Ledger Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Closed-World Input & Unused-Schema Census Sense",
+      "category": "coding",
+      "function": "Inventory every data file and schema key (JSON, JSONL, CSV, SQLite, YAML, TOML, XML) in the workspace and cross-reference against solution code to flag every unreferenced file or field.",
+      "seed_terms": [
+        "schema",
+        "census",
+        "unused",
+        "column",
+        "json",
+        "csv",
+        "sqlite",
+        "input",
+        "distractor",
+        "field"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Closed-World Input & Unused-Schema Census Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Static Code AST & Footgun X-Ray Sense",
+      "category": "coding",
+      "function": "Run language-aware AST and static scans over modified Python, Shell, JS/TS, and C/C++ files to catch unguarded .find()/.indexOf() negative slices, missing set -euo pipefail, distributed .collect()/broadcast guards, bare excepts, host path leaks, and stray backup/sourcemap files.",
+      "seed_terms": [
+        "ast",
+        "footgun",
+        "find",
+        "slice",
+        "collect",
+        "broadcast",
+        "pipefail",
+        "sourcemap",
+        "syntax",
+        "xray"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Static Code AST & Footgun X-Ray Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Legacy-Interface & Hook Preservation Diff Sense",
+      "category": "coding",
+      "function": "AST-compare pre-edit vs post-edit modules to detect deleted classes, methods, private hooks, narrowed exception handlers, or shrunk signatures before refactors break compatibility tests.",
+      "seed_terms": [
+        "refactor",
+        "interface",
+        "legacy",
+        "hook",
+        "signature",
+        "method",
+        "attribute",
+        "diff",
+        "preserve",
+        "compat"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Legacy-Interface & Hook Preservation Diff Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Binary, Firmware & Protocol Forensics Sense",
+      "category": "security",
+      "function": "Inspect ELF/PE/UEFI headers, section Shannon entropy, alignment/padding anomalies, and PCAP/protocol stream framing without executing untrusted binaries.",
+      "seed_terms": [
+        "binary",
+        "elf",
+        "pe",
+        "uefi",
+        "reloc",
+        "entropy",
+        "firmware",
+        "pcap",
+        "protocol",
+        "forensics"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Binary, Firmware & Protocol Forensics Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Web DOM, SSR-CLS & Exact-Zero Pixel Layout Sense",
+      "category": "media",
+      "function": "Measure literal max_channel_diff==0, <=1, <=5, and L1 RGB pixel fidelity on rendered layouts, verify required data-testid DOM selectors, audit SSR hydration/CLS layout shift, and scan bundles/sourcemaps for leaks.",
+      "seed_terms": [
+        "dom",
+        "cls",
+        "ssr",
+        "pixel",
+        "exact-0",
+        "layout",
+        "testid",
+        "render",
+        "bundle",
+        "hydration"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Web DOM, SSR-CLS & Exact-Zero Pixel Layout Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "ML Tensor, Shard & Serving-Stream Integrity Sense",
+      "category": "ml",
+      "function": "Detect binary checkpoint/shard corruption, NaN/Inf tensor anomalies, PyTorch/Lightning train-vs-eval mode state leaks across model chunks, and streaming token-parser -1 boundary bugs.",
+      "seed_terms": [
+        "tensor",
+        "shard",
+        "checkpoint",
+        "nan",
+        "eval",
+        "train",
+        "vpp",
+        "streaming",
+        "token",
+        "serving"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "ML Tensor, Shard & Serving-Stream Integrity Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Closed-World Documentary & Multi-Constraint Compliance Sense",
+      "category": "operations",
+      "function": "Reconcile multi-document operational evidence, verify spreadsheet formula recalculation versus stale cached values, and audit WIP priority/tie-break and schema constraints.",
+      "seed_terms": [
+        "compliance",
+        "documentary",
+        "spreadsheet",
+        "formula",
+        "recalc",
+        "wip",
+        "priority",
+        "tiebreak",
+        "dispatch",
+        "constraint"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Closed-World Documentary & Multi-Constraint Compliance Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "sense",
+      "name": "Cambium Live Op Contract & Telemetry Validator Sense",
+      "category": "meta",
+      "function": "Audit all active and grown faculty ops against the callable(text, context='') -> dict contract and surface runtime op error telemetry so broken signatures never fail silently.",
+      "seed_terms": [
+        "cambium",
+        "contract",
+        "signature",
+        "telemetry",
+        "validate",
+        "active_ops",
+        "modality_ops",
+        "error",
+        "health",
+        "audit"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Cambium Live Op Contract & Telemetry Validator Sense"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Container Execution Parity & Privilege-Drop Modality",
+      "category": "systems",
+      "function": "Verify deliverables exist, are non-empty, avoid symlinks, carry world-readable permissions, and behave identically under clean minimal environment, root cwd, and privilege-dropped non-root workers.",
+      "seed_terms": [
+        "container",
+        "parity",
+        "privdrop",
+        "nobody",
+        "permissions",
+        "chmod",
+        "symlink",
+        "sha256",
+        "artifact",
+        "worker"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Container Execution Parity & Privilege-Drop Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Anti-Rationalization & Pre-Submit Hard-Veto Gate Modality",
+      "category": "verification",
+      "function": "Aggregate contract ledger, AST x-ray, schema census, artifact parity, and fork audits into an executable hard-veto gate that blocks submission on unproven clauses, critical footguns, rationalization language, or missing falsification probes.",
+      "seed_terms": [
+        "veto",
+        "presubmit",
+        "rationalization",
+        "falsification",
+        "probe",
+        "evidence",
+        "gate",
+        "fork",
+        "submit",
+        "verify"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Anti-Rationalization & Pre-Submit Hard-Veto Gate Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Hostile Non-Folded Mutation & True-Runtime Fuzzer Modality",
+      "category": "security",
+      "function": "Drive adversarial falsification against true target runtimes using WHATWG backslash/mXSS/HTML5 tokenizer vectors, sentinel -1 string boundaries, and non-constant-folded runtime private-string mutations.",
+      "seed_terms": [
+        "fuzz",
+        "xss",
+        "mxss",
+        "backslash",
+        "whatwg",
+        "mutation",
+        "hostile",
+        "sentinel",
+        "runtime",
+        "boundary"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Hostile Non-Folded Mutation & True-Runtime Fuzzer Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Differential Codec & Cryptanalysis Inverse Modality",
+      "category": "security",
+      "function": "Verify black-box codecs via byte-exact round-trip differential fuzzing and solve structured cryptographic or obfuscated protocols via algebraic, Vandermonde, GCD, and PRNG/LCG inverse analysis.",
+      "seed_terms": [
+        "codec",
+        "differential",
+        "roundtrip",
+        "oracle",
+        "crypto",
+        "lcg",
+        "algebra",
+        "vandermonde",
+        "gcd",
+        "inverse"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Differential Codec & Cryptanalysis Inverse Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Concurrency Barrier & Crash-Recovery Invariant Modality",
+      "category": "systems",
+      "function": "Falsify WAL, MVCC, LSM, and distributed pipelines via Barrier-forced out-of-order durability interleavings, global prefix visibility checks, LSN-sorted durable prefixes, deep-detachment mutation tests, and scalability guards.",
+      "seed_terms": [
+        "concurrency",
+        "barrier",
+        "wal",
+        "mvcc",
+        "lsm",
+        "compaction",
+        "durable",
+        "prefix",
+        "detach",
+        "interleaving"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Concurrency Barrier & Crash-Recovery Invariant Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Numerical Convergence, Interior-Margin & Model-Selection Modality",
+      "category": "science",
+      "function": "Validate PDE/physics/simulation solutions via grid-refinement convergence ladders, interior-slice margins arr[trim:-trim], AIC/BIC symmetric-vs-asymmetric model selection, and strict coordinate/unit provenance.",
+      "seed_terms": [
+        "numerical",
+        "convergence",
+        "interior",
+        "margin",
+        "pde",
+        "grid",
+        "aic",
+        "bic",
+        "fourier",
+        "coordinate"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Numerical Convergence, Interior-Margin & Model-Selection Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Formal Proof & Zero-Sorry Completeness Modality",
+      "category": "science",
+      "function": "Audit Coq (.v) and Lean 4 (.lean) developments for zero sorry/admit/Admitted/axiom backdoors and verify every starter theorem signature is preserved verbatim.",
+      "seed_terms": [
+        "coq",
+        "lean",
+        "theorem",
+        "proof",
+        "sorry",
+        "admitted",
+        "axiom",
+        "formal",
+        "lemma",
+        "complete"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Formal Proof & Zero-Sorry Completeness Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "3D CAD, RTL & Media Round-Trip Verification Modality",
+      "category": "hardware",
+      "function": "Verify 3D CAD geometry via BOPCheck/volume/bbox/point-in-solid/spreadsheet recompute, RTL/SoC designs via multi-phase cycle simulation, and MusicXML/audio via strict score parsing and full-waveform re-synthesis.",
+      "seed_terms": [
+        "cad",
+        "freecad",
+        "bopcheck",
+        "verilog",
+        "rtl",
+        "bram",
+        "musicxml",
+        "satb",
+        "audio",
+        "resynth"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "3D CAD, RTL & Media Round-Trip Verification Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    },
+    {
+      "kind": "modality",
+      "name": "Fresh-Frame Task Hygiene & Invariant Distiller Modality",
+      "category": "meta",
+      "function": "Distill cross-task lessons into concise <=180-word executable invariants rather than verbose single-task ring bloat, preserving clean working memory across multi-task sessions.",
+      "seed_terms": [
+        "distill",
+        "hygiene",
+        "fresh",
+        "compact",
+        "invariant",
+        "context",
+        "bloat",
+        "memory",
+        "budget",
+        "focus"
+      ],
+      "status": "promoted",
+      "effect": {
+        "type": "op",
+        "name": "Fresh-Frame Task Hygiene & Invariant Distiller Modality"
+      },
+      "provenance": {
+        "origin": "authored:cypher-tempre-terminal-coding@1.0.0"
+      }
+    }
+  ],
+  "pack_sha256": "30dc0d1ac19f7442c86df054e3a51a1ece39b8ccabcc98ac1c2b577b64521372"
+}

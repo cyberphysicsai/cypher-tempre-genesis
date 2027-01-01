@@ -251,6 +251,30 @@ def run_checks(root: Path) -> list:
     except Exception as exc:
         out.append(_result("operators", "WARN", str(exc)))
 
+    # 8. v3.40.0 op-contract health check: verify active_ops / PACK_OPS don't silently fail
+    try:
+        import modality_ops as _mo
+        errs = _mo.op_error_stats() if hasattr(_mo, "op_error_stats") else {}
+        bad_active = []
+        active_map = getattr(_mo, "_ACTIVE_OPS", {}) or {}
+        for nm, fn in active_map.items():
+            try:
+                r = fn("health probe text", "health probe context")
+                if not isinstance(r, dict):
+                    bad_active.append(f"{nm}:non-dict")
+            except Exception as exc:
+                bad_active.append(f"{nm}:{type(exc).__name__}")
+        if bad_active or errs:
+            detail = f"broken_active={len(bad_active)} runtime_errs={len(errs)}"
+            if bad_active:
+                detail += f" ({', '.join(bad_active[:3])})"
+            out.append(_result("op_contracts", "WARN", detail))
+        else:
+            out.append(_result("op_contracts", "OK",
+                               f"base={len(_mo.OPS)} pack={len(_mo.PACK_OPS)} active={len(active_map)} errors=0"))
+    except Exception as exc:
+        out.append(_result("op_contracts", "WARN", str(exc)))
+
     return out
 
 

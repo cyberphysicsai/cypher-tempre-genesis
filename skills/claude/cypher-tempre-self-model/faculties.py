@@ -265,10 +265,25 @@ def import_pack(root, pack, dry_run=False, dedup_floor=DEDUP_FLOOR,
             report["blocked"].append({"name": fname, "reason": why})
             continue
         corpus = load_corpus(registry_home(root))        # reload each pass: ids + coverage include prior imports
+        existing_names = {str(it.get("name", "")).strip().lower() for it in corpus}
+        if fname.strip().lower() in existing_names:
+            report["skipped_covered"].append({"name": fname, "dissonance": 0, "reason": "exact_name_exists"})
+            continue
         gap = detect_gap(corpus, _faculty_text(f))
         if gap["dissonance"] < dedup_floor:
-            report["skipped_covered"].append({"name": fname, "dissonance": gap["dissonance"]})
-            continue
+            # v3.40.0 capability-aware dedup: do not let a frame-only/non-executable stub
+            # block importing a genuinely executable pack faculty (`effect.type == "op"`).
+            incoming_has_op = False
+            try:
+                import modality_ops as _mo
+                eff = f.get("effect") or {}
+                if eff.get("type") == "op" and _mo.has_live_op(eff.get("name") or fname):
+                    incoming_has_op = True
+            except Exception:
+                incoming_has_op = False
+            if not incoming_has_op:
+                report["skipped_covered"].append({"name": fname, "dissonance": gap["dissonance"]})
+                continue
         if dry_run:
             report["imported"].append({"name": fname, "kind": f.get("kind"), "dry_run": True})
             continue
